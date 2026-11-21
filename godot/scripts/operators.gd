@@ -568,7 +568,7 @@ func _tab_outfit() -> void:
 			_render()))
 
 func _tab_emote() -> void:
-	_note("Your signature. Tap to preview it on your operator. In a match it's on the emote button.")
+	_note("Your signature. Tap to preview it on your operator. Everyone at your table sees which one you picked.")
 	var g := _grid(3)
 	for i in Look.EMOTES.size():
 		var e: Array = Look.EMOTES[i]
