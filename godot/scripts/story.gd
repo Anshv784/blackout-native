@@ -57,6 +57,11 @@ func _ready() -> void:
 	_ui()
 	Sfx.ambience(true)
 	video.play()
+	# first launch only: it counts as seen the moment it starts (closing the app mid-story
+	# won't bring it back); the Story tab plays it again on purpose
+	if not Game.story_seen:
+		Game.story_seen = true
+		Game.save()
 
 var name_box: VBoxContainer
 var name_l: Label
