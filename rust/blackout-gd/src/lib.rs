@@ -3,6 +3,8 @@ use godot::prelude::*;
 
 mod map;
 mod night;
+mod convert;
+mod net;
 
 struct BlackoutExtension;
 

@@ -15,42 +15,43 @@ func build() -> void:
 	var w := BlackoutMap.width()
 	var h := BlackoutMap.height()
 
-	# floor
-	var floor := MeshInstance3D.new()
-	var pm := PlaneMesh.new()
-	pm.size = Vector2(w, h)
-	floor.mesh = pm
-	floor.position = Vector3(w / 2.0, 0, h / 2.0)
-	var fm := StandardMaterial3D.new()
-	fm.albedo_color = Color("#1b1d22") if map_id == 0 else Color("#1a2116")
-	fm.roughness = 0.9
-	floor.material_override = fm
-	add_child(floor)
-
-	# walls: every tile one instance, heights vary a little for the skyline
-	var tiles: Array = BlackoutMap.wall_tiles(map_id)
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	var box := BoxMesh.new()
-	box.size = Vector3(1, 1, 1)
-	mm.mesh = box
-	mm.instance_count = tiles.size()
-	for i in tiles.size():
-		var t: Vector2i = tiles[i]
-		var edge := t.x == 0 or t.y == 0 or t.x == w - 1 or t.y == h - 1
-		var hh := 2.6 if edge else WALL_H + float((t.x * 73 + t.y * 151) % 4) * 0.35
-		var xf := Transform3D(Basis.from_scale(Vector3(1, hh, 1)), Vector3(t.x + 0.5, hh / 2.0, t.y + 0.5))
-		mm.set_instance_transform(i, xf)
-		var tone := 0.16 + float((t.x * 31 + t.y * 17) % 5) * 0.02
-		mm.set_instance_color(i, Color(tone, tone * 1.02, tone * 1.08))
-	var mmi := MultiMeshInstance3D.new()
-	mmi.multimesh = mm
+	# floor and walls in 8x8-tile chunks: phones light each object with only a few lights, so
+	# small chunks let every part of the map pick up its nearest lamps
+	var fm := _floor_material(w, h)
 	var wm := StandardMaterial3D.new()
 	wm.vertex_color_use_as_albedo = true
-	wm.roughness = 0.85
-	mmi.material_override = wm
-	add_child(mmi)
+	wm.roughness = 0.8
+	var box := BoxMesh.new()
+	box.size = Vector3(1, 1, 1)
+	var tiles: Array = BlackoutMap.wall_tiles(map_id)
+	const C := 8
+	for cy in range(0, h, C):
+		for cx in range(0, w, C):
+			var floor := MeshInstance3D.new()
+			var pm := PlaneMesh.new()
+			pm.size = Vector2(C, C)
+			floor.mesh = pm
+			floor.position = Vector3(cx + C / 2.0, 0, cy + C / 2.0)
+			floor.material_override = fm
+			add_child(floor)
+			var mine := tiles.filter(func(t): return t.x >= cx and t.x < cx + C and t.y >= cy and t.y < cy + C)
+			if mine.is_empty():
+				continue
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.use_colors = true
+			mm.mesh = box
+			mm.instance_count = mine.size()
+			for i in mine.size():
+				var t: Vector2i = mine[i]
+				var edge := t.x == 0 or t.y == 0 or t.x == w - 1 or t.y == h - 1
+				var hh := 2.6 if edge else WALL_H + float((t.x * 73 + t.y * 151) % 4) * 0.35
+				mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(1, hh, 1)), Vector3(t.x + 0.5, hh / 2.0, t.y + 0.5)))
+				mm.set_instance_color(i, _wall_color(t, edge))
+			var mmi := MultiMeshInstance3D.new()
+			mmi.multimesh = mm
+			mmi.material_override = wm
+			add_child(mmi)
 
 	# lamp posts: dim pools of light (few lights: phones pay per light)
 	for l in BlackoutMap.lamps(map_id):
@@ -66,6 +67,62 @@ func build() -> void:
 		light.position = Vector3(l.x + 0.5, 3.9, l.y + 0.5)
 		light.light_color = Color("#ffcf8a")
 		light.light_energy = 1.4
-		light.omni_range = 6.5
-		light.omni_attenuation = 1.6
+		light.omni_range = 7.5
+		light.omni_attenuation = 1.3
+		light.light_energy = 2.2
+		# a soft pool on the ground, drawn not lit (free on a phone)
+		var pool := MeshInstance3D.new()
+		var q := PlaneMesh.new()
+		q.size = Vector2(9, 9)
+		pool.mesh = q
+		pool.material_override = _pool_material()
+		pool.position = Vector3(l.x + 0.5, 0.02, l.y + 0.5)
+		pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(pool)
 		add_child(light)
+		var head := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.16
+		sm.height = 0.32
+		head.mesh = sm
+		var hm := StandardMaterial3D.new()
+		hm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		hm.albedo_color = Color("#ffe3b0")
+		head.material_override = hm
+		head.position = Vector3(l.x + 0.5, 4.0, l.y + 0.5)
+		add_child(head)
+
+## shipping containers (the Yard) or hedges and sheds (the Meadow), in blocks so neighbouring
+## tiles read as one object; the outer wall is plain concrete
+const CONTAINERS := [Color("#7a2e22"), Color("#1f4e5a"), Color("#2b3a67"), Color("#6b5a24"), Color("#3a3d44")]
+const MEADOW := [Color("#2f4a24"), Color("#3b5a2a"), Color("#5a4a2e"), Color("#384030")]
+func _wall_color(t: Vector2i, edge: bool) -> Color:
+	if edge:
+		return Color("#3a3c42")
+	var pal: Array = MEADOW if map_id == 1 else CONTAINERS
+	var k := (t.x / 3 * 7 + t.y / 2 * 13) % pal.size()
+	var c: Color = pal[k]
+	var shade := 0.85 + float((t.x * 31 + t.y * 17) % 4) * 0.06
+	return Color(c.r * shade, c.g * shade, c.b * shade)
+
+var _pool: ShaderMaterial
+func _pool_material() -> ShaderMaterial:
+	if _pool == null:
+		_pool = ShaderMaterial.new()
+		_pool.shader = load("res://scripts/pool.gdshader")
+	return _pool
+
+func _floor_material(w: int, h: int) -> StandardMaterial3D:
+	var fm := StandardMaterial3D.new()
+	fm.albedo_color = Color("#3a3c42") if map_id == 0 else Color("#2c3624")
+	fm.roughness = 0.92
+	var nt := NoiseTexture2D.new()
+	nt.width = 256
+	nt.height = 256
+	nt.seamless = true
+	var fn := FastNoiseLite.new()
+	fn.frequency = 0.06
+	nt.noise = fn
+	fm.albedo_texture = nt
+	fm.uv1_scale = Vector3(2, 2, 1)
+	return fm

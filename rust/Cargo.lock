@@ -62,9 +62,11 @@ dependencies = [
 name = "blackout-gd"
 version = "0.1.0"
 dependencies = [
+ "blackout-chain",
  "blackout-core",
  "bytemuck",
  "godot",
+ "rand",
 ]
 
 [[package]]

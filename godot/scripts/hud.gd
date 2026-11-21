@@ -16,7 +16,7 @@ const MATCH := 6000
 @onready var results_l: Label = $Results/V/Text
 
 func update(v: Dictionary) -> void:
-	alive_l.text = "%d ALIVE" % int(v["alive_count"])
+	alive_l.text = "%d ALIVE" % int(v.get("alive_count", 0))
 	kills_l.text = "%d KILLED" % int(v["kills"])
 	var t: int = int(v["tick"])
 	if t < COUNTDOWN:
@@ -29,19 +29,29 @@ func update(v: Dictionary) -> void:
 	var w: int = int(me["weapon"])
 	ammo_l.text = "%s  %s" % [WEAPONS[w % 8], "RELOADING" if int(me["reload"]) > 0 else str(int(me["mag"]))]
 	var lines := []
-	var f: Array = v["feed"]
+	var f: Array = v.get("feed", [])
 	for i in range(maxi(0, f.size() - 3), f.size()):
 		var k: Vector4 = f[i]
-		lines.append("seat %d ✕ seat %d" % [int(k.y) + 1, int(k.z) + 1])
+		var night: Node = get_parent()
+		lines.append("%s ✕ %s" % [night.seat_name(int(k.y)), night.seat_name(int(k.z))])
 	feed_l.text = "\n".join(lines)
 
 func show_results(rows: Array) -> void:
 	rows.sort_custom(func(a, b): return int(a["place"]) < int(b["place"]))
 	var out := []
 	for r in rows:
-		out.append("#%d   %s   %d kills" % [int(r["place"]), "YOU" if int(r["seat"]) == 0 else "BOT %d" % int(r["seat"]), int(r["kills"])])
+		var who: String = r.get("name", "YOU" if int(r["seat"]) == 0 else "BOT %d" % int(r["seat"]))
+		out.append("#%d   %s   %d kills" % [int(r["place"]), who, int(r["kills"])])
 	results_l.text = "LIGHTS ON\n\n" + "\n".join(out)
 	results.visible = true
 
 func _on_again_pressed() -> void:
-	get_tree().reload_current_scene()
+	if Game.practice:
+		get_tree().reload_current_scene()
+	else:
+		get_tree().change_scene_to_file("res://scenes/room.tscn")
+
+func _on_home_pressed() -> void:
+	if not Game.practice and Game.room_id >= 0:
+		Net.core.unwatch()
+	get_tree().change_scene_to_file("res://scenes/home.tscn")

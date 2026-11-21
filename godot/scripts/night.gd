@@ -12,6 +12,18 @@ var acc := 0.0
 var prev: Dictionary = {}
 var cur: Dictionary = {}
 var over := false
+var online := false
+var room: Dictionary = {}
+var my_seat := 0
+var seq := 0
+var sent := [999, 999, -1, -1]
+var sent_at := 0.0
+var status_since := 0.0
+var last_status := -1
+var duty_at := 0.0
+var last_room_tick := -1
+var room_tick_at := 0.0
+var tick_sent_at := 0.0
 
 ## camera yaw (radians, map plane) and pitch: the right thumb (or mouse) turns them
 var cam_yaw := 0.0
@@ -26,37 +38,54 @@ var buttons := 0
 @onready var hud = $Hud
 @onready var touch = $Hud/Touch
 
-var others := {}      # seat -> Node3D
+var others := {}      # seat -> soldier
+var me_body: Node3D
 var loot_nodes := {}  # id -> Node3D
 var tracers: MultiMeshInstance3D
 var zone_ring: MeshInstance3D
 
 func _ready() -> void:
-	if "--shot" in OS.get_cmdline_user_args():
+	if "--shot" in OS.get_cmdline_user_args() or "--online-test" in OS.get_cmdline_user_args():
 		_shots()
 	if "--lit" in OS.get_cmdline_user_args():
 		$WorldEnvironment.environment.ambient_light_energy = 4.0
 		$WorldEnvironment.environment.fog_enabled = false
-	var map_id: int = int(get_meta("map", 0))
+	online = not Game.practice and Game.room_id >= 0
+	var map_id: int = Game.map_choice
+	if online:
+		var r: Array = await Net.req("rooms", [Game.room_id])
+		if r[0] and r[1].size() > 0:
+			room = r[1][0]
+			map_id = (int(room["cfg"]) >> 18) & 1
+			my_seat = Rooms.my_seat(room)
+		Net.room_changed.connect(_on_room)
+		Net.view_changed.connect(_on_view)
+		Net.watch_room_for(Game.room_id)
+		Net.core.watch_view(Game.room_id, maxi(my_seat, 0))
+		while cur.is_empty():
+			await get_tree().process_frame
+	else:
+		night.start(randi(), 6, Game.bots, map_id)
+		night.step()
+		cur = night.view()
+		prev = cur
 	yard.map_id = map_id
 	yard.build()
-	night.start(randi(), 6, 0, map_id)
-	night.step()
-	cur = night.view()
-	prev = cur
-	me.add_child(_soldier(0))
+	me_body = _soldier(0)
+	me.add_child(me_body)
+	_make_beam()
 	var p: Vector2 = cur["me"]["pos"]
 	cam_yaw = atan2(24.0 - p.y, 24.0 - p.x)
 	_make_tracers()
 	_make_zone()
 
+const Soldier := preload("res://scripts/soldier.gd")
+
 func _soldier(seat: int) -> Node3D:
-	var root := Node3D.new()
-	var path := "res://assets/models/chars/%s.glb" % OPERATORS[seat % OPERATORS.size()]
-	var m: Node3D = load(path).instantiate()
-	m.rotation.y = PI # the models face +Z; the root looks down -Z
-	root.add_child(m)
-	return root
+	var n := Node3D.new()
+	n.set_script(Soldier)
+	n.setup(seat)
+	return n
 
 func _make_tracers() -> void:
 	tracers = MultiMeshInstance3D.new()
@@ -88,7 +117,13 @@ func _make_zone() -> void:
 	add_child(zone_ring)
 
 func _physics_process(dt: float) -> void:
+	if cur.is_empty():
+		return
 	_read_input()
+	if online:
+		acc += dt
+		_online_tick()
+		return
 	acc += dt
 	while acc >= TICK and not over:
 		acc -= TICK
@@ -145,7 +180,7 @@ func look(rel: Vector2) -> void:
 	cam_pitch = clampf(cam_pitch + rel.y * k * 0.7, 0.05, 1.1)
 
 func _process(_dt: float) -> void:
-	if cur.is_empty():
+	if cur.is_empty() or me_body == null:
 		return
 	var t := clampf(acc / TICK, 0.0, 1.0)
 	# me
@@ -155,12 +190,23 @@ func _process(_dt: float) -> void:
 	me.position = Vector3(p.x, 0, p.y)
 	# a node looks down -Z: map angle a faces (cos a, sin a) when rotation.y = -a - PI/2
 	me.rotation.y = -cam_yaw - PI / 2.0
-	me.visible = cur["me"]["alive"]
+	var mine: Dictionary = cur["me"]
+	me_body.set_gun(int(mine["weapon"]))
+	var stance := 2 if buttons & 128 else (1 if buttons & 32 else 0)
+	me_body.animate(_dt, stance, int(mine["reload"]) > 0, bool(mine["alive"]))
+	$Me/Flashlight.visible = bool(mine["alive"])
+	beam.visible = bool(mine["alive"])
 	# chase camera
+	# over the shoulder, like the web's chase view (5 back, 4 up), tilted by the right thumb
 	var back := Vector3(cos(cam_yaw), 0, sin(cam_yaw))
-	var dist := 4.4
-	cam.position = me.position - back * dist * cos(cam_pitch) + Vector3(0, 1.6 + dist * sin(cam_pitch), 0)
-	cam.look_at(me.position + Vector3(0, 1.3, 0) + back * 2.0)
+	var dist := 5.0
+	var side := Vector3(-back.z, 0, back.x) * 0.6
+	var want := me.position - back * dist * cos(cam_pitch) + side + Vector3(0, 1.4 + dist * sin(cam_pitch) * 1.2, 0)
+	cam.position = _clear_view(me.position + Vector3(0, 1.5, 0), want)
+	cam.look_at(me.position + Vector3(0, 1.2, 0) + back * 3.0 + side * 0.5)
+	if has_meta("overview"):
+		cam.position = Vector3(24, 46, 40)
+		cam.look_at(Vector3(24, 0, 22))
 	_draw_others(t)
 	_draw_bullets()
 	_draw_loot()
@@ -187,6 +233,8 @@ func _draw_others(t: float) -> void:
 		n.position = Vector3(q.x, 0, q.y)
 		n.rotation.y = -(float(e["aim"]) / 65536.0 * TAU) - PI / 2.0
 		n.visible = true
+		n.set_gun(int(e["weapon"]))
+		n.animate(get_process_delta_time(), 2 if int(e["flags"]) & 65536 else 0, false, int(e["hp"]) > 0)
 	for s in others:
 		if not seen.has(s):
 			others[s].visible = false
@@ -231,12 +279,153 @@ func _draw_loot() -> void:
 
 ## --autoplay (testing on the Mac): walk in circles and shoot; --shot saves a screenshot
 func _enter_tree() -> void:
-	if "--autoplay" in OS.get_cmdline_user_args():
+	if "--autoplay" in OS.get_cmdline_user_args() or "--online-test" in OS.get_cmdline_user_args():
 		set_meta("autoplay", true)
+	if "--overview" in OS.get_cmdline_user_args():
+		set_meta("overview", true)
+		$WorldEnvironment.environment.fog_enabled = false
 
 func _shots() -> void:
-	for i in [4, 10]:
-		await get_tree().create_timer(i if i == 4 else 6).timeout
-		get_viewport().get_texture().get_image().save_png("user://night_%d.png" % i)
-		print("SHOT ", ProjectSettings.globalize_path("user://night_%d.png" % i), " tick ", cur.get("tick"), " alive ", cur.get("alive_count"))
+	var waits := [14, 16] if online else [4, 6]
+	var k := 0
+	for wt in waits:
+		k += 1
+		await get_tree().create_timer(wt).timeout
+		get_viewport().get_texture().get_image().save_png("user://night_%d.png" % k)
+		print("SHOT night_%d tick " % k, cur.get("tick"), " alive ", cur.get("alive_count"), " status ", room.get("status", "-"), " seat ", my_seat, " hp ", cur.get("me", {}).get("hp"))
+	if online:
+		var seat := Rooms.my_seat(room)
+		if seat >= 0:
+			Net.fire([["end_now", Game.room_id]])
+			await get_tree().create_timer(6).timeout
+			print("after end_now status ", room.get("status"))
 	get_tree().quit()
+
+## the flashlight's beam: a soft additive cone (no volumetric fog on phones, so it's faked)
+var beam: MeshInstance3D
+func _make_beam() -> void:
+	beam = MeshInstance3D.new()
+	var c := CylinderMesh.new()
+	c.top_radius = 0.06
+	c.bottom_radius = 2.4
+	c.height = 9.0
+	c.cap_top = false
+	c.cap_bottom = false
+	c.radial_segments = 24
+	beam.mesh = c
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://scripts/beam.gdshader")
+	beam.material_override = mat
+	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# lie the cone along -Z from the lamp
+	beam.rotation_degrees = Vector3(90, 0, 0)
+	beam.position = Vector3(0.15, 1.35, -4.6)
+	me.add_child(beam)
+
+# ---------------------------------------------------------------- online
+
+func _on_view(v: Dictionary) -> void:
+	if not room.is_empty():
+		v["alive_count"] = room.get("alive_count", 0)
+		if not v.has("zone"):
+			v["zone"] = cur.get("zone", Vector3(24, 24, 40))
+	if not v.has("feed"): v["feed"] = cur.get("feed", [])
+	if not v.has("alive_count"): v["alive_count"] = 0
+	if not v.has("zone"): v["zone"] = Vector3(24, 24, 40)
+	prev = cur if not cur.is_empty() else v
+	cur = v
+	acc = 0.0
+
+func _on_room(r: Dictionary) -> void:
+	if int(r["id"]) != Game.room_id:
+		return
+	room = r
+	var t := int(r["tick"])
+	if t != last_room_tick:
+		last_room_tick = t
+		room_tick_at = _now()
+	var st := int(r["status"])
+	if st != last_status:
+		last_status = st
+		status_since = _now()
+		if st == 5 and not over:
+			over = true
+			hud.show_results(_room_results())
+		if st == 0 and over:
+			# the room reopened: back to the lobby
+			get_tree().change_scene_to_file("res://scenes/room.tscn")
+
+func _now() -> float:
+	return Time.get_ticks_msec() / 1000.0
+
+func _room_results() -> Array:
+	var out := []
+	for i in room["seats"].size():
+		var s: Dictionary = room["seats"][i]
+		if s["empty"]:
+			continue
+		out.append({"seat": i, "bot": s["bot"], "place": s["place"], "kills": s["kills"], "name": "YOU" if i == my_seat else (s["name"] if s["name"] != "" else "BOT %d" % (i + 1))})
+	return out
+
+func _online_tick() -> void:
+	var now := _now()
+	var st := int(room.get("status", 0))
+	# inputs: on change, and a keep-alive every 250 ms (the chain ends a night when no living human
+	# has sent input for 10 s)
+	if st == 2 or st == 3:
+		var a := _aim()
+		var mine := [roundi(input_dx * 127), roundi(input_dy * 127), a, buttons]
+		var changed: bool = mine[0] != sent[0] or mine[1] != sent[1] or mine[3] != sent[3] or absi(mine[2] - sent[2]) > 300
+		if (changed and now - sent_at > 0.045) or now - sent_at > 0.25:
+			seq += 1
+			Net.core.send_input(Game.room_id, mine[0], mine[1], mine[2], mine[3], seq)
+			sent = mine
+			sent_at = now
+		# the crank stalled: the lowest seated human steps in (one tick at a time)
+		if _driver() == my_seat and now - room_tick_at > 0.5 and now - tick_sent_at > 0.06:
+			tick_sent_at = now
+			Net.fire([["tick", Game.room_id]])
+	if now - duty_at < 1.0:
+		return
+	duty_at = now
+	var stagger := my_seat * 0.7
+	if st == 1 and now - status_since > 6.5 + stagger:
+		Net.fire([["fallback_seed", Game.room_id]])
+	elif st == 4 and now - status_since > 0.6 + stagger:
+		var w := int(room["winner"])
+		var payout := ""
+		if w >= 0 and w < 8 and not room["seats"][w]["bot"]:
+			payout = room["seats"][w]["payout"]
+		Net.fire([["finish", Game.room_id, payout, 0]])
+	elif st == 5 and now - status_since > 45.0 + my_seat * 1.5:
+		Net.fire([["reset", Game.room_id]])
+	elif st == 0 or st == 5:
+		Net.fire([["heartbeat", Game.room_id]])
+
+func _driver() -> int:
+	for i in room.get("seats", []).size():
+		var s: Dictionary = room["seats"][i]
+		if not s["empty"] and not s["bot"]:
+			return i
+	return my_seat
+
+## pull the camera in front of any wall between it and you (walls are tiles from the map table)
+func _clear_view(from: Vector3, to: Vector3) -> Vector3:
+	var d := to - from
+	var steps := int(d.length() / 0.12) + 1
+	for i in range(1, steps + 1):
+		var p := from + d * (float(i) / steps)
+		if p.y < 2.8 and BlackoutMap.is_wall(yard.map_id, int(floor(p.x)), int(floor(p.z))):
+			var k := maxf(0.0, float(i - 2) / steps)
+			return from + d * k
+	return to
+
+## a seat's name for the kill feed: callsigns online, YOU / BOT n in practice
+func seat_name(s: int) -> String:
+	if s == my_seat and (online or s == 0):
+		return "YOU"
+	if online and room.has("seats") and s < room["seats"].size():
+		var n: String = room["seats"][s]["name"]
+		if n != "":
+			return n
+	return "BOT %d" % (s + 1)

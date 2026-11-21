@@ -10,11 +10,15 @@ background_mode = 1
 background_color = Color(0.008, 0.008, 0.012, 1)
 ambient_light_source = 2
 ambient_light_color = Color(0.13, 0.17, 0.3, 1)
-ambient_light_energy = 0.35
+ambient_light_energy = 0.7
 tonemap_mode = 3
 fog_enabled = true
 fog_light_color = Color(0.008, 0.008, 0.012, 1)
-fog_density = 0.06
+fog_density = 0.045
+glow_enabled = true
+glow_intensity = 0.9
+glow_bloom = 0.08
+glow_hdr_threshold = 0.9
 
 [sub_resource type="StyleBoxFlat" id="panel"]
 bg_color = Color(0.03, 0.035, 0.06, 0.92)
@@ -45,6 +49,12 @@ light_energy = 7.0
 spot_range = 15.0
 spot_angle = 26.0
 shadow_enabled = true
+
+[node name="Fill" type="OmniLight3D" parent="Me"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.2, 1.2)
+light_color = Color(1, 0.86, 0.7, 1)
+light_energy = 0.9
+omni_range = 4.5
 
 [node name="Camera3D" type="Camera3D" parent="."]
 fov = 58.0
@@ -144,5 +154,9 @@ theme_override_font_sizes/font_size = 16
 [node name="Again" type="Button" parent="Hud/Results/V"]
 text = "PLAY AGAIN"
 
+[node name="Home" type="Button" parent="Hud/Results/V"]
+text = "HOME"
+
 [connection signal="pressed" from="Hud/Results/V/Again" to="Hud" method="_on_again_pressed"]
+[connection signal="pressed" from="Hud/Results/V/Home" to="Hud" method="_on_home_pressed"]
 [connection signal="look_drag" from="Hud/Touch" to="." method="look"]

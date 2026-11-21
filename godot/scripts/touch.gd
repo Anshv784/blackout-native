@@ -28,11 +28,17 @@ var pressed := {}    # button id -> touch index
 var toggled := {}    # crouch / prone
 var pulse := {}      # tap buttons held for a couple of ticks
 var font: Font
+## layout editor: drag buttons instead of pressing them
+var editing := false
+var selected := "fire"
+var drag_id := ""
+var drag_touch := -1
+signal selection_changed(id: String)
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	font = ThemeDB.fallback_font
-	visible = DisplayServer.is_touchscreen_available() or OS.has_feature("mobile") or "--touch" in OS.get_cmdline_user_args()
+	visible = editing or DisplayServer.is_touchscreen_available() or OS.has_feature("mobile") or "--touch" in OS.get_cmdline_user_args()
 
 func spot(id: String) -> Dictionary:
 	var d: Dictionary = DEFAULTS[id].duplicate()
@@ -54,6 +60,9 @@ func _hit(p: Vector2) -> String:
 	return ""
 
 func _gui_input(e: InputEvent) -> void:
+	if editing:
+		_edit_input(e)
+		return
 	if e is InputEventScreenTouch:
 		if e.pressed:
 			var id := _hit(e.position)
@@ -135,9 +144,14 @@ func _draw() -> void:
 	draw_circle(c + stick * r, r * 0.42, Color(1, 0.82, 0.4, 0.35 * op))
 	for id in DEFAULTS:
 		var d := spot(id)
-		if d["hide"]:
+		if d["hide"] and not editing:
 			continue
 		var p := Vector2(d["x"], d["y"]) * size
+		if editing and id == selected:
+			draw_arc(p, float(d["r"]) + 6.0, 0, TAU, 48, Color("#ffd166"), 2.5, true)
+		if editing and d["hide"]:
+			draw_arc(p, float(d["r"]), 0, TAU, 24, Color(1, 1, 1, 0.25), 1.0, true)
+			continue
 		var rad: float = d["r"]
 		var down: bool = pressed.has(id) or toggled.get(id, false) or pulse.has(id)
 		var fire: bool = id.begins_with("fire")
@@ -152,3 +166,34 @@ func _draw() -> void:
 		var txt: String = d["label"]
 		var w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_CENTER, -1, fs).x
 		draw_string(font, p + Vector2(-w / 2.0, fs * 0.35), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, 0.85 * op))
+
+func _edit_input(e: InputEvent) -> void:
+	if e is InputEventScreenTouch:
+		if e.pressed:
+			var id := _hit_any(e.position)
+			if id != "":
+				selected = id
+				drag_id = id
+				drag_touch = e.index
+				selection_changed.emit(id)
+		elif e.index == drag_touch:
+			drag_id = ""
+			drag_touch = -1
+		queue_redraw()
+		accept_event()
+	elif e is InputEventScreenDrag and e.index == drag_touch and drag_id != "":
+		var s: Dictionary = Settings.spots.get(drag_id, {})
+		var p: Vector2 = (e.position / size).clamp(Vector2(0.03, 0.05), Vector2(0.97, 0.95))
+		s["x"] = p.x
+		s["y"] = p.y
+		Settings.spots[drag_id] = s
+		queue_redraw()
+		accept_event()
+
+## like _hit, but hidden buttons can be picked too (to show them again)
+func _hit_any(p: Vector2) -> String:
+	for id in DEFAULTS:
+		var d := spot(id)
+		if p.distance_to(Vector2(d["x"], d["y"]) * size) <= float(d["r"]) + 12.0:
+			return id
+	return ""
