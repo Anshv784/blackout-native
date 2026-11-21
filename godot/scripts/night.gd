@@ -80,6 +80,10 @@ func _ready() -> void:
 	_make_tracers()
 	_make_zone()
 	Sfx.ambience(true)
+	if OS.has_feature("mobile"):
+		# phones: no shadows, no bloom (the look holds up without them; the frame rate doesn't)
+		$Me/Flashlight.shadow_enabled = false
+		$WorldEnvironment.environment.glow_enabled = false
 	tree_exiting.connect(func(): Sfx.ambience(false))
 
 const Soldier := preload("res://scripts/soldier.gd")
@@ -184,6 +188,7 @@ func look(rel: Vector2) -> void:
 	cam_pitch = clampf(cam_pitch + rel.y * k * 0.7, 0.05, 1.1)
 
 func _process(_dt: float) -> void:
+	_perf(_dt)
 	if cur.is_empty() or me_body == null:
 		return
 	var t := clampf(acc / TICK, 0.0, 1.0)
@@ -218,6 +223,7 @@ func _process(_dt: float) -> void:
 	zone_ring.position = Vector3(z.x, 0.05, z.y)
 	zone_ring.scale = Vector3(z.z, 1, z.z)
 	hud.update(cur)
+	yard.light_near(me.position)
 	if minimap == null:
 		minimap = Control.new()
 		minimap.set_script(load("res://scripts/minimap.gd"))
@@ -288,7 +294,8 @@ func _draw_loot() -> void:
 
 ## --autoplay (testing on the Mac): walk in circles and shoot; --shot saves a screenshot
 func _enter_tree() -> void:
-	if "--autoplay" in OS.get_cmdline_user_args() or "--online-test" in OS.get_cmdline_user_args():
+	var args := OS.get_cmdline_user_args() + OS.get_cmdline_args()
+	if "--autoplay" in args or "--online-test" in args or "--practice-test" in args:
 		set_meta("autoplay", true)
 	if "--overview" in OS.get_cmdline_user_args():
 		set_meta("overview", true)
@@ -486,3 +493,17 @@ func _flash(who: Node3D, k: float) -> void:
 	l.light_energy = 6.0 * k
 	var t := l.create_tween()
 	t.tween_property(l, "light_energy", 0.0, 0.08)
+
+## performance log (logcat on Android): frame rate and frame time every 3 s
+var perf_t := 0.0
+var perf_frames := 0
+var perf_worst := 0.0
+func _perf(dt: float) -> void:
+	perf_t += dt
+	perf_frames += 1
+	perf_worst = maxf(perf_worst, dt)
+	if perf_t >= 3.0:
+		print("PERF fps %.1f worst_ms %.1f draw_calls %d objects %d" % [perf_frames / perf_t, perf_worst * 1000.0, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME)])
+		perf_t = 0.0
+		perf_frames = 0
+		perf_worst = 0.0

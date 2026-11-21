@@ -4,7 +4,7 @@ config_version=5
 [application]
 config/name="BLACKOUT"
 config/description="Real-time fog-of-war battle royale on Solana"
-run/main_scene="res://scenes/home.tscn"
+run/main_scene="res://scenes/boot.tscn"
 config/features=PackedStringArray("4.7", "Mobile")
 boot_splash/bg_color=Color(0.0196, 0.0235, 0.0392, 1)
 boot_splash/show_image=false
@@ -20,6 +20,11 @@ window/stretch/aspect="expand"
 pointing/emulate_touch_from_mouse=true
 
 [rendering]
+
+scaling_3d/mode=0
+scaling_3d/scale.mobile=0.7
+lights_and_shadows/positional_shadow/atlas_size.mobile=1024
+shadows/directional_shadow/size.mobile=1024
 
 rendering_device/fallback_to_opengl3=true
 renderer/rendering_method="mobile"
@@ -39,6 +44,7 @@ Game="*res://scripts/game.gd"
 Rooms="*res://scripts/rooms.gd"
 Wallet="*res://scripts/wallet.gd"
 Sfx="*res://scripts/sfx.gd"
+Preloaded="*res://scripts/preloaded.gd"
 
 [editor_plugins]
 

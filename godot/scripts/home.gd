@@ -23,6 +23,10 @@ func _ready() -> void:
 	_top()
 	_left_text()
 	_right()
+	if "--practice-test" in _args():
+		Game.practice = true
+		get_tree().change_scene_to_file("res://scenes/night.tscn")
+		return
 	if "--online-test" in OS.get_cmdline_user_args():
 		await get_tree().create_timer(2.0).timeout
 		_play_now()
@@ -42,7 +46,7 @@ func _stage() -> void:
 	e.ambient_light_color = Color("#1c2440")
 	e.ambient_light_energy = 0.8
 	e.tonemap_mode = Environment.TONE_MAPPER_ACES
-	e.glow_enabled = true
+	e.glow_enabled = not OS.has_feature("mobile")
 	env.environment = e
 	add_child(env)
 	var cam := Camera3D.new()
@@ -76,7 +80,7 @@ func _stage() -> void:
 	key.light_energy = 9.0
 	key.spot_angle = 22
 	key.spot_range = 10
-	key.shadow_enabled = true
+	key.shadow_enabled = not OS.has_feature("mobile")
 	add_child(key)
 	key.look_at(Vector3(-1.9, 0.8, 0))
 	var rim := OmniLight3D.new()
@@ -287,3 +291,7 @@ func _pick_row(row: HBoxContainer, labels: Array, cur: int, on: Callable) -> voi
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.pressed.connect(on.bind(i))
 		row.add_child(b)
+
+## test switches arrive as user args on desktop, or as launch arguments on Android
+static func _args() -> PackedStringArray:
+	return OS.get_cmdline_user_args() + OS.get_cmdline_args()
