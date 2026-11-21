@@ -36,6 +36,7 @@ func setup(op: int, outfit := 0) -> void:
 		# VEIL's rig is built at about a tenth of the others' size: bring her up to theirs
 		if hips_y < 0.5:
 			model.scale = Vector3.ONE * (Anims.BAKED_HIPS / hips_y)
+		body_k = clampf(hips_y * model.scale.y / Anims.BAKED_HIPS, 0.85, 1.35)
 		gun_slot = BoneAttachment3D.new()
 		gun_slot.bone_name = "mixamorig_RightHand"
 		sk.add_child(gun_slot)
@@ -54,7 +55,8 @@ func setup(op: int, outfit := 0) -> void:
 
 func play(name: String, blend := 0.18) -> void:
 	# the pistol has its own two-handed stance for standing, walking and running
-	if gun_id == 0 and name in ["idle", "walk", "run"] and ap.has_animation("pistol_" + name):
+	# (not NOX: on his hunched frame the raised aim puts his hands over his face)
+	if gun_id == 0 and op_key != "vampire" and name in ["idle", "walk", "run"] and ap.has_animation("pistol_" + name):
 		name = "pistol_" + name
 	if name == clip or not ap.has_animation(name):
 		return
@@ -128,6 +130,10 @@ static func fit_part(g: Node3D, w: int) -> Transform3D:
 	return t
 
 var gun_root: Node3D       # the gun, placed in this node's space every frame
+var body_k := 1.0          # this operator's size against TITAN's (hips height), guns follow it
+
+func part_k() -> float:
+	return PART_TO_M * body_k
 var hold_dir := Vector3.ZERO
 var palm_r := {}           # hand-local finger / palm directions, measured in the rest pose
 var palm_l := {}
@@ -145,7 +151,7 @@ func set_gun(w: int) -> void:
 	var name: String = GUNS[w % GUNS.size()]
 	var g: Node3D = load("res://assets/models/guns/%s.glb" % name).instantiate()
 	var fit := fit_part(g, w)
-	g.transform = Transform3D(Basis.from_scale(Vector3.ONE * PART_TO_M), Vector3.ZERO) * fit
+	g.transform = Transform3D(Basis.from_scale(Vector3.ONE * part_k()), Vector3.ZERO) * fit
 	gun_root = Node3D.new()
 	gun_root.add_child(g)
 	add_child(gun_root)
@@ -176,7 +182,8 @@ func _palm_of(side: String) -> Dictionary:
 func _palm_pos(p: Dictionary) -> Vector3:
 	var gx: Transform3D = skel.global_transform * skel.get_bone_global_pose(p["bone"])
 	var b := gx.basis.orthonormalized()
-	var w: Vector3 = gx.origin + (b * (p["finger"] as Vector3)).normalized() * 0.057 + (b * (p["palm"] as Vector3)).normalized() * 0.028
+	var k := body_k
+	var w: Vector3 = gx.origin + (b * (p["finger"] as Vector3)).normalized() * 0.057 * k + (b * (p["palm"] as Vector3)).normalized() * 0.028 * k
 	return to_local(w)
 
 ## Hold the gun the way the recording does (web Soldier.tsx): every rifle clip carries an invisible
@@ -208,8 +215,8 @@ func _hold(dt: float) -> void:
 	var up := (Vector3.UP - a * a.y).normalized()
 	var side := a.cross(up)
 	var t := Transform3D(Basis(a, up, side), r)
-	var grip: Vector3 = m["grip"] * PART_TO_M
-	var front: Vector3 = m["front"] * PART_TO_M
+	var grip: Vector3 = m["grip"] * part_k()
+	var front: Vector3 = m["front"] * part_k()
 	if not pistol:
 		# the line between the palms runs grip -> handguard, not along the barrel
 		t = t * Transform3D(Basis(Vector3(0, 0, 1), -atan2(front.y - grip.y, front.x - grip.x)), Vector3.ZERO)

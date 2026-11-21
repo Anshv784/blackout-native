@@ -82,6 +82,7 @@ func _stage() -> void:
 	bgl.layer = -1
 	add_child(bgl)
 	var v := VideoStreamPlayer.new()
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE # touches go through to the operator (drag to turn)
 	v.stream = load("res://assets/video/lobby_loop.ogv")
 	v.autoplay = true
 	v.expand = true
@@ -573,11 +574,10 @@ func _tab_emote() -> void:
 	var g := _grid(3)
 	for i in Look.EMOTES.size():
 		var e: Array = Look.EMOTES[i]
-		var pic := CenterContainer.new()
-		var ic := UI.icon("emote", 40, UI.GOLD if i == Game.emote else UI.FG)
-		pic.add_child(ic)
+		# your own operator, caught mid-emote (rendered by tools/emote_thumbs.gd)
+		var pic := _img("res://assets/emotes/%d_%d.png" % [Game.operator % 6, i])
 		var ii := i
-		g.add_child(_tile(pic, e[1].to_upper(), "signature" if i == Game.emote else "tap to play", i == Game.emote, 120, func():
+		g.add_child(_tile(pic, e[1].to_upper(), "signature" if i == Game.emote else "tap to play", i == Game.emote, 196, func():
 			Game.emote = ii
 			Game.save()
 			op.emote(ii)
@@ -776,14 +776,18 @@ func _enter() -> void:
 		tw.tween_property(n, "modulate:a", 1.0, 0.3).set_delay(0.05 * i)
 		i += 1
 
+var fling := 0.0 # spin speed left after a swipe
+
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventScreenDrag or (e is InputEventMouseMotion and e.button_mask & MOUSE_BUTTON_MASK_LEFT):
+		var d: float = e.relative.x * 0.012
+		fling = d / maxf(get_process_delta_time(), 0.008)
 		if mode == "operator":
-			spin += e.relative.x * 0.01
-			if op:
-				op.rotation.y = PI + 0.45 + spin
+			spin += d
 		else:
-			gun_spin += e.relative.x * 0.01
+			gun_spin += d
+	elif (e is InputEventScreenTouch and e.pressed) or (e is InputEventMouseButton and e.pressed):
+		fling = 0.0
 
 func _process(dt: float) -> void:
 	t += dt
@@ -795,8 +799,17 @@ func _process(dt: float) -> void:
 	else:
 		cam.position = Vector3(x, 1.5, 4.2)
 		cam.look_at(Vector3(x, 1.1, 0))
-		gun_spin += dt * 0.25
+		if absf(fling) < 0.05:
+			gun_spin += dt * 0.25
 		gun_holder.rotation.y = gun_spin
 		gun_holder.position.y = 1.15 + sin(t * 1.2) * 0.03
+	# a swipe keeps turning a little, then settles
+	if absf(fling) > 0.01:
+		if mode == "operator":
+			spin += fling * dt
+		else:
+			gun_spin += fling * dt
+		fling = lerpf(fling, 0.0, clampf(dt * 4.0, 0, 1))
 	if op:
+		op.rotation.y = PI + 0.45 + spin
 		op.animate(dt, 0, false, true)

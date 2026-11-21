@@ -8,7 +8,7 @@ var spin: Control
 var msg: Label
 var info: Control
 var phase := 0.0
-const WHAT := {"night": "ENTERING THE NIGHT…", "room": "OPENING THE ROOM…", "home": "BACK TO THE LOBBY…", "operators": "OPERATORS…", "board": "LEADERBOARD…", "story": "THE STORY…", "settings": "SETTINGS…", "how": "HOW IT WORKS…", "stakes": "STAKED NIGHTS…", "layout_editor": "BUTTON LAYOUT…"}
+const WHAT := {"night": "ENTERING THE NIGHT…", "room": "OPENING THE ROOM…", "home": "THE LOBBY…", "operators": "OPERATORS…", "board": "LEADERBOARD…", "story": "THE STORY…", "settings": "SETTINGS…", "how": "HOW IT WORKS…", "stakes": "STAKED NIGHTS…", "layout_editor": "BUTTON LAYOUT…"}
 
 var shown_for := 0.0
 func _process(dt: float) -> void:

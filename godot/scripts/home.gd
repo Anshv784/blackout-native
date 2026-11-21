@@ -78,6 +78,7 @@ func _stage() -> void:
 	vl.layer = -1
 	add_child(vl)
 	var v := VideoStreamPlayer.new()
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE # touches go through to the operator (drag to turn)
 	v.stream = load("res://assets/video/lobby_loop.ogv")
 	v.expand = true
 	v.loop = true
@@ -1452,3 +1453,22 @@ func _g_enter() -> void:
 		t.tween_property(n, "position:x", x, 0.45).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT).set_delay(0.04 * i)
 		t.tween_property(n, "modulate:a", 1.0, 0.3).set_delay(0.04 * i)
 		i += 1
+
+# ---------------------------------------------------------------- drag the operator round
+var op_spin := 0.0
+var op_fling := 0.0
+
+func _unhandled_input(e: InputEvent) -> void:
+	if e is InputEventScreenDrag or (e is InputEventMouseMotion and e.button_mask & MOUSE_BUTTON_MASK_LEFT):
+		var d: float = e.relative.x * 0.012
+		op_spin += d
+		op_fling = d / maxf(get_process_delta_time(), 0.008)
+	elif (e is InputEventScreenTouch and e.pressed) or (e is InputEventMouseButton and e.pressed):
+		op_fling = 0.0
+
+func _physics_process(dt: float) -> void:
+	if absf(op_fling) > 0.01:
+		op_spin += op_fling * dt
+		op_fling = lerpf(op_fling, 0.0, clampf(dt * 4.0, 0, 1))
+	if op:
+		op.rotation.y = PI + 0.55 + op_spin

@@ -116,6 +116,7 @@ func _ready() -> void:
 	spinner.offset_left = -246
 	spinner.offset_top = -52
 	spinner.draw.connect(_draw_spinner)
+	spinner.visible = false # the bar and the percentage say it all
 	add_child(spinner)
 	# the bar: full width along the bottom, with a soft glow over the fill's edge
 	var track := ColorRect.new()
