@@ -2,6 +2,7 @@
 use godot::prelude::*;
 
 mod map;
+mod night;
 
 struct BlackoutExtension;
 

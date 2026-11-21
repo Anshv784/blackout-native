@@ -4,7 +4,7 @@ config_version=5
 [application]
 config/name="BLACKOUT"
 config/description="Real-time fog-of-war battle royale on Solana"
-run/main_scene="res://scenes/main.tscn"
+run/main_scene="res://scenes/night.tscn"
 config/features=PackedStringArray("4.7", "Mobile")
 boot_splash/bg_color=Color(0.0196, 0.0235, 0.0392, 1)
 boot_splash/show_image=false
@@ -25,3 +25,7 @@ renderer/rendering_method.mobile="mobile"
 textures/vram_compression/import_etc2_astc=true
 anti_aliasing/quality/msaa_3d=0
 environment/defaults/default_clear_color=Color(0.008, 0.008, 0.012, 1)
+
+[autoload]
+
+Settings="*res://scripts/settings.gd"

@@ -30,10 +30,10 @@ android-plugin/           (to come) Kotlin MWA plugin
 
 1. **Foundation** ✅ shared rules compile and test green; Godot loads the Rust extension; the Yard
    renders from the program's map table with an operator and a flashlight.
-2. **Chain client (Rust):** devnet JSON-RPC + websocket, transaction building and signing (session
+2. ✅ **Chain client (Rust):** devnet JSON-RPC + websocket, transaction building and signing (session
    key), TEE auth token, account decoders for Room / View / World / Board / Prize, instruction
    builders (port of `app/src/chain`).
-3. **Night (offline first):** play a full night against the local sim with bots (no network):
+3. 🔨 **Night (offline first):** (playable vs bots on the real rules; native HUD and touch buttons in; next: animations, lighting, layout editor, live devnet) play a full night against the local sim with bots (no network):
    movement, look, shooting, loot, zone, gadgets, emotes, death, verdict. Touch controls with the
    full layout editor. Then the same night live on devnet with prediction and reconcile.
 4. **Look and feel:** the Yard and the Meadow dressed like the web version, lamps, fog, flashlight

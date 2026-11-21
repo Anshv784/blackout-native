@@ -1,0 +1,47 @@
+## The night's HUD: alive / killed, health and armour, ammo, the clock, the kill feed, and the
+## lights-on verdict at the end.
+extends Control
+
+const WEAPONS := ["VESPER", "HORNET", "MAUL", "KESTREL", "TALON", "LANCE", "BULWARK", "WHISPER"]
+const COUNTDOWN := 60
+const MATCH := 6000
+
+@onready var alive_l: Label = $Top/Alive
+@onready var kills_l: Label = $Top/Kills
+@onready var clock_l: Label = $Clock
+@onready var hp_bar: ProgressBar = $Bottom/Hp
+@onready var ammo_l: Label = $Bottom/Ammo
+@onready var feed_l: Label = $Feed
+@onready var results: PanelContainer = $Results
+@onready var results_l: Label = $Results/V/Text
+
+func update(v: Dictionary) -> void:
+	alive_l.text = "%d ALIVE" % int(v["alive_count"])
+	kills_l.text = "%d KILLED" % int(v["kills"])
+	var t: int = int(v["tick"])
+	if t < COUNTDOWN:
+		clock_l.text = "DROP IN %d" % ceili((COUNTDOWN - t) / 20.0)
+	else:
+		var left := maxi(0, MATCH - (t - COUNTDOWN)) / 20
+		clock_l.text = "%d:%02d" % [left / 60, left % 60]
+	var me: Dictionary = v["me"]
+	hp_bar.value = int(me["hp"])
+	var w: int = int(me["weapon"])
+	ammo_l.text = "%s  %s" % [WEAPONS[w % 8], "RELOADING" if int(me["reload"]) > 0 else str(int(me["mag"]))]
+	var lines := []
+	var f: Array = v["feed"]
+	for i in range(maxi(0, f.size() - 3), f.size()):
+		var k: Vector4 = f[i]
+		lines.append("seat %d ✕ seat %d" % [int(k.y) + 1, int(k.z) + 1])
+	feed_l.text = "\n".join(lines)
+
+func show_results(rows: Array) -> void:
+	rows.sort_custom(func(a, b): return int(a["place"]) < int(b["place"]))
+	var out := []
+	for r in rows:
+		out.append("#%d   %s   %d kills" % [int(r["place"]), "YOU" if int(r["seat"]) == 0 else "BOT %d" % int(r["seat"]), int(r["kills"])])
+	results_l.text = "LIGHTS ON\n\n" + "\n".join(out)
+	results.visible = true
+
+func _on_again_pressed() -> void:
+	get_tree().reload_current_scene()
