@@ -50,11 +50,7 @@ func _ready() -> void:
 	col.add_child(logo)
 	var word := UI.wordmark(52)
 	word.alignment = BoxContainer.ALIGNMENT_CENTER
-	word.modulate.a = 0
 	col.add_child(word)
-	var tw := create_tween()
-	tw.tween_interval(0.5)
-	tw.tween_property(word, "modulate:a", 1.0, 0.6)
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(0, 26)
 	col.add_child(gap)
@@ -69,8 +65,17 @@ func _ready() -> void:
 	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tip.modulate.a = 0
 	col.add_child(tip)
+	if "--splash-shot" in OS.get_cmdline_user_args():
+		phase = 99.0
+		await get_tree().process_frame
+		await get_tree().process_frame
+		await get_tree().process_frame
+		get_viewport().get_texture().get_image().save_png("res://assets/splash.png")
+		print("SPLASH saved")
+		get_tree().quit()
+		return
 	var t2 := create_tween()
-	t2.tween_interval(1.2)
+	t2.tween_interval(0.15)
 	t2.tween_property(bar, "modulate:a", 1.0, 0.3)
 	t2.parallel().tween_property(tip, "modulate:a", 1.0, 0.3)
 	t2.tween_callback(_start_loading)
@@ -98,17 +103,24 @@ func _process(dt: float) -> void:
 	if "--practice-test" in (OS.get_cmdline_user_args() + OS.get_cmdline_args()):
 		Game.practice = true
 		next = "res://scenes/night.tscn"
-	var tw := create_tween()
-	tw.tween_property(self, "modulate:a", 0.0, 0.35)
-	tw.tween_callback(func(): get_tree().change_scene_to_file(next))
+	# the bar and tip step aside, then the curtain (this same picture) carries us into the next scene
+	var tw := create_tween().set_parallel()
+	tw.tween_property(bar, "modulate:a", 0.0, 0.2)
+	tw.tween_property(tip, "modulate:a", 0.0, 0.2)
+	await tw.finished
+	Curtain.go(next)
 
 ## the lens: a gold ring around a glowing core, and the beam reaching out
 func _draw_logo() -> void:
-	var k := clampf(phase / 0.8, 0.0, 1.0)
-	var c := Vector2(100, 65)
+	# the torch catching: two quick stutters, then a steady glow that breathes
+	var flick := 1.0
+	if phase < 0.9:
+		flick = 0.35 if (phase > 0.18 and phase < 0.26) or (phase > 0.42 and phase < 0.47) else 1.0
+	else:
+		flick = 0.9 + 0.1 * sin(phase * 3.0)
+	var c := Vector2(58, 65) # lens + beam centred over the word
 	var r := 46.0
-	var beam := PackedVector2Array([c + Vector2(r * 0.9, -10), c + Vector2(r * 0.9 + 150 * k, -50 * k), c + Vector2(r * 0.9 + 150 * k, 60 * k), c + Vector2(r * 0.9, 12)])
-	logo.draw_colored_polygon(beam, Color(1, 0.82, 0.4, 0.18 * k))
-	logo.draw_arc(c, r, 0, TAU, 72, Color(UI.GOLD, k), 16.0, true)
-	var flick := 0.85 + 0.15 * sin(phase * 9.0)
-	logo.draw_circle(c, r * 0.42 * k, Color(1, 0.93, 0.78, flick * k))
+	var beam := PackedVector2Array([c + Vector2(r * 0.9, -10), c + Vector2(r * 0.9 + 150, -50), c + Vector2(r * 0.9 + 150, 60), c + Vector2(r * 0.9, 12)])
+	logo.draw_colored_polygon(beam, Color(1, 0.82, 0.4, 0.18 * flick))
+	logo.draw_arc(c, r, 0, TAU, 72, UI.GOLD, 16.0, true)
+	logo.draw_circle(c, r * 0.42, Color(1, 0.93, 0.78, flick))

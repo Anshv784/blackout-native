@@ -6,8 +6,12 @@ config/name="BLACKOUT"
 config/description="Real-time fog-of-war battle royale on Solana"
 run/main_scene="res://scenes/boot.tscn"
 config/features=PackedStringArray("4.7", "Mobile")
-boot_splash/bg_color=Color(0.0196, 0.0235, 0.0392, 1)
-boot_splash/show_image=false
+boot_splash/bg_color=Color(0.008, 0.008, 0.012, 1)
+boot_splash/show_image=true
+boot_splash/image="res://assets/splash.png"
+boot_splash/fullsize=true
+boot_splash/use_filter=true
+boot_splash/minimum_display_time=0
 
 [display]
 window/size/viewport_width=1280
@@ -45,6 +49,7 @@ Rooms="*res://scripts/rooms.gd"
 Wallet="*res://scripts/wallet.gd"
 Sfx="*res://scripts/sfx.gd"
 Preloaded="*res://scripts/preloaded.gd"
+Curtain="*res://scripts/curtain.gd"
 
 [editor_plugins]
 
