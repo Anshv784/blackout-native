@@ -398,11 +398,19 @@ func _join_code() -> void:
 
 ## practice: pick the map and how good the bots are, then drop in (offline, the real rules)
 func _practice() -> void:
+	var dim := ColorRect.new()
+	dim.color = Color(0.01, 0.012, 0.02, 0.78)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ui.add_child(dim)
 	var pop := PanelContainer.new()
+	pop.add_theme_stylebox_override("panel", UI.glass(18, 20, Color(UI.GOLD, 0.35), Color(0.035, 0.04, 0.065, 0.97)))
 	pop.set_anchors_preset(Control.PRESET_CENTER)
-	pop.position = Vector2(-220, -130)
-	pop.custom_minimum_size = Vector2(440, 0)
+	pop.offset_left = -250
+	pop.offset_right = 250
+	pop.offset_top = -120
+	pop.offset_bottom = 120
 	ui.add_child(pop)
+	pop.tree_exiting.connect(dim.queue_free)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
 	pop.add_child(v)

@@ -104,6 +104,9 @@ func _press(id: String) -> void:
 			toggled["crouch"] = false
 	elif not DEFAULTS[id].get("hold", false):
 		pulse[id] = 3
+	else:
+		# a quick tap on a hold button (fire) still counts for a few ticks, like the web's 160 ms
+		pulse[id] = 3
 
 func _move_stick(p: Vector2) -> void:
 	var r := STICK_R * Settings.stick
