@@ -1,0 +1,9 @@
+//! BLACKOUT's native core for Godot: the shared rules (blackout-core) exposed to the game scenes.
+use godot::prelude::*;
+
+mod map;
+
+struct BlackoutExtension;
+
+#[gdextension]
+unsafe impl ExtensionLibrary for BlackoutExtension {}
