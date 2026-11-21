@@ -162,10 +162,16 @@ func _draw() -> void:
 		var edge := Color(1, 0.35, 0.27, 0.8) if fire else Color(1, 1, 1, 0.3)
 		if toggled.get(id, false): edge = Color("#ffd166")
 		draw_arc(p, rad, 0, TAU, 40, Color(edge, edge.a * op), 1.6, true)
-		var fs := 9 if not fire else 11
+		# the web's icon inside, the word under the circle
+		var ic: Texture2D = _icon(id)
+		var isz := rad * (0.95 if fire else 0.9)
+		var tint := Color(1, 0.48, 0.36, op) if fire else Color(1, 1, 1, 0.88 * op)
+		if toggled.get(id, false): tint = Color(UI.GOLD, op)
+		draw_texture_rect(ic, Rect2(p - Vector2(isz, isz) / 2.0, Vector2(isz, isz)), false, tint)
+		var fs := 8
 		var txt: String = d["label"]
-		var w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_CENTER, -1, fs).x
-		draw_string(font, p + Vector2(-w / 2.0, fs * 0.35), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, 0.85 * op))
+		var w := UI.mono.get_string_size(txt, HORIZONTAL_ALIGNMENT_CENTER, -1, fs).x
+		draw_string(UI.mono, p + Vector2(-w / 2.0, rad + 11), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, 0.7 * op))
 
 func _edit_input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch:
@@ -197,3 +203,10 @@ func _hit_any(p: Vector2) -> String:
 		if p.distance_to(Vector2(d["x"], d["y"]) * size) <= float(d["r"]) + 12.0:
 			return id
 	return ""
+
+var _icons := {}
+func _icon(id: String) -> Texture2D:
+	var name := "fire" if id.begins_with("fire") else id
+	if not _icons.has(name):
+		_icons[name] = load("res://assets/icons/%s.svg" % name)
+	return _icons[name]

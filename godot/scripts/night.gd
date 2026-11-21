@@ -27,7 +27,8 @@ var tick_sent_at := 0.0
 
 ## camera yaw (radians, map plane) and pitch: the right thumb (or mouse) turns them
 var cam_yaw := 0.0
-var cam_pitch := 0.45
+var cam_pitch := 0.14
+var cam_dist := -1.0
 var input_dx := 0.0
 var input_dy := 0.0
 var buttons := 0
@@ -72,8 +73,9 @@ func _ready() -> void:
 		prev = cur
 	yard.map_id = map_id
 	yard.build()
-	me_body = _soldier(0)
+	me_body = _soldier(maxi(my_seat, 0))
 	me.add_child(me_body)
+	ring_for(me, maxi(my_seat, 0))
 	_make_beam()
 	var p: Vector2 = cur["me"]["pos"]
 	cam_yaw = atan2(24.0 - p.y, 24.0 - p.x)
@@ -185,7 +187,7 @@ func _unhandled_input(e: InputEvent) -> void:
 func look(rel: Vector2) -> void:
 	var k := 0.0042 * float(Settings.sens) / 36.0
 	cam_yaw += rel.x * k
-	cam_pitch = clampf(cam_pitch + rel.y * k * 0.7, 0.05, 1.1)
+	cam_pitch = clampf(cam_pitch + rel.y * k * 0.7 * (-1.0 if Settings.invert_y else 1.0), 0.02, 1.15)
 
 func _process(_dt: float) -> void:
 	_perf(_dt)
@@ -206,13 +208,29 @@ func _process(_dt: float) -> void:
 	$Me/Flashlight.visible = bool(mine["alive"])
 	beam.visible = bool(mine["alive"])
 	# chase camera
-	# over the shoulder, like the web's chase view (5 back, 4 up), tilted by the right thumb
-	var back := Vector3(cos(cam_yaw), 0, sin(cam_yaw))
-	var dist := 5.0
-	var side := Vector3(-back.z, 0, back.x) * 0.6
-	var want := me.position - back * dist * cos(cam_pitch) + side + Vector3(0, 1.4 + dist * sin(cam_pitch) * 1.2, 0)
-	cam.position = _clear_view(me.position + Vector3(0, 1.5, 0), want)
-	cam.look_at(me.position + Vector3(0, 1.2, 0) + back * 3.0 + side * 0.5)
+	# the web's PUBG-style chase camera (GameScene.tsx): orbit a point just above and right of your
+	# shoulder, chaseDist 5 × 0.62 back, pulled in before a wall, the crosshair dead centre
+	var fx := cos(cam_yaw)
+	var fz := sin(cam_yaw)
+	var shoulder := 0.42
+	var tgt := Vector3(me.position.x - fz * shoulder, 1.15 + 4.0 * 0.06, me.position.z + fx * shoulder)
+	var dir := Vector3(fx * cos(cam_pitch), -sin(cam_pitch), fz * cos(cam_pitch))
+	var d := 5.0 * 0.62
+	var steps := int(ceil(d / 0.12))
+	for i in range(1, steps + 1):
+		var tt := float(i) / steps * d
+		var sp := tgt - dir * tt
+		if sp.y < 2.0 and BlackoutMap.is_wall(yard.map_id, int(floor(sp.x)), int(floor(sp.z))):
+			d = maxf(0.3, tt - 0.25)
+			break
+	if cam_dist < 0.0 or d < cam_dist:
+		cam_dist = d
+	else:
+		cam_dist += (d - cam_dist) * (1.0 - pow(0.002, _dt))
+	var squeeze := maxf(0.0, 1.0 - cam_dist / 3.1)
+	var cp := tgt - dir * cam_dist
+	cam.position = Vector3(cp.x, maxf(0.45, cp.y) + squeeze * 0.55, cp.z)
+	cam.look_at(tgt + dir * 12.0)
 	if has_meta("overview"):
 		cam.position = Vector3(24, 46, 40)
 		cam.look_at(Vector3(24, 0, 22))
@@ -241,6 +259,7 @@ func _draw_others(t: float) -> void:
 		if not others.has(s):
 			others[s] = _soldier(s)
 			add_child(others[s])
+			ring_for(others[s], s)
 		var n: Node3D = others[s]
 		var q: Vector2 = e["pos"]
 		if before.has(s):
@@ -507,3 +526,85 @@ func _perf(dt: float) -> void:
 		perf_t = 0.0
 		perf_frames = 0
 		perf_worst = 0.0
+
+# ---------------------------------------------------------------- HUD actions
+
+var map_open := false
+func toggle_map() -> void:
+	map_open = not map_open
+	if minimap:
+		minimap.set_big(map_open)
+
+var settings_panel: PanelContainer
+func open_settings() -> void:
+	if settings_panel:
+		settings_panel.queue_free()
+		settings_panel = null
+		return
+	settings_panel = PanelContainer.new()
+	settings_panel.add_theme_stylebox_override("panel", UI.glass(16, 18, UI.LINE, Color(0.03, 0.035, 0.055, 0.95)))
+	settings_panel.set_anchors_preset(Control.PRESET_CENTER)
+	settings_panel.offset_left = -220
+	settings_panel.offset_right = 220
+	settings_panel.offset_top = -120
+	settings_panel.offset_bottom = 120
+	hud.add_child(settings_panel)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	settings_panel.add_child(v)
+	v.add_child(UI.label("SETTINGS · the night keeps going", 12, UI.DIM, UI.mono))
+	var row := HBoxContainer.new()
+	row.add_child(UI.label("Look sensitivity", 14))
+	var sl := HSlider.new()
+	sl.min_value = 8
+	sl.max_value = 120
+	sl.value = Settings.sens
+	sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sl.custom_minimum_size = Vector2(160, 36)
+	sl.value_changed.connect(func(x): Settings.sens = x; Settings.save())
+	row.add_child(sl)
+	v.add_child(row)
+	var inv := CheckButton.new()
+	inv.text = "Invert vertical look"
+	inv.button_pressed = Settings.invert_y
+	inv.toggled.connect(func(on): Settings.invert_y = on; Settings.save())
+	v.add_child(inv)
+	var vib := CheckButton.new()
+	vib.text = "Vibration"
+	vib.button_pressed = Settings.haptics
+	vib.toggled.connect(func(on): Settings.haptics = on; Settings.save())
+	v.add_child(vib)
+	v.add_child(UI.play_button("RESUME", "back to the night", open_settings))
+
+func exit_night() -> void:
+	if online and Game.room_id >= 0:
+		var seat := Rooms.my_seat(room)
+		if seat >= 0 and int(room.get("status", 0)) != 3:
+			Net.fire([["leave", Game.room_id, seat]])
+		Net.core.unwatch()
+		Net.watching = -1
+		Game.room_id = -1
+	Sfx.ambience(false)
+	get_tree().change_scene_to_file("res://scenes/home.tscn")
+
+## the coloured ring at each soldier's feet (seat colour, like the web)
+func ring_for(who: Node3D, seat: int) -> void:
+	if who.has_node("Ring"):
+		return
+	var r := MeshInstance3D.new()
+	r.name = "Ring"
+	var t := TorusMesh.new()
+	t.inner_radius = 0.42
+	t.outer_radius = 0.48
+	t.rings = 24
+	t.ring_segments = 6
+	r.mesh = t
+	r.scale = Vector3(1, 0.15, 1)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = Color(SEAT_COLORS[seat % 8], 0.9)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	r.material_override = m
+	r.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	r.position.y = 0.03
+	who.add_child(r)

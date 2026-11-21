@@ -103,6 +103,9 @@ func _process(dt: float) -> void:
 		Anims.get_library(1.0)
 		Preloaded.keep = held
 		var next := "res://scenes/home.tscn" if Game.story_seen else "res://scenes/story.tscn"
+		if "--practice-test" in (OS.get_cmdline_user_args() + OS.get_cmdline_args()):
+			Game.practice = true
+			next = "res://scenes/night.tscn"
 		var tw := create_tween()
 		tw.tween_property(self, "modulate:a", 0.0, 0.35)
 		tw.tween_callback(func(): get_tree().change_scene_to_file(next))

@@ -4,6 +4,7 @@ extends Node
 
 var sens := 36.0
 var haptics := true
+var invert_y := false
 var opacity := 0.9
 var scale := 1.0
 var stick := 1.0
