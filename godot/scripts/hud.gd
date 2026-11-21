@@ -345,14 +345,14 @@ func _on_again_pressed() -> void:
 	if Game.practice:
 		get_tree().reload_current_scene()
 	else:
-		get_tree().change_scene_to_file("res://scenes/room.tscn")
+		Curtain.go("res://scenes/room.tscn")
 
 func _on_home_pressed() -> void:
 	if not Game.practice and Game.room_id >= 0:
 		Net.core.unwatch()
 		Net.watching = -1
 	Sfx.ambience(false)
-	get_tree().change_scene_to_file("res://scenes/home.tscn")
+	Curtain.go("res://scenes/home.tscn")
 
 var hurt_rect: ColorRect
 func hurt() -> void:

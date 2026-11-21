@@ -17,7 +17,7 @@ var kicker_l: Label
 func _ready() -> void:
 	if "--practice-test" in _args():
 		Game.practice = true
-		get_tree().change_scene_to_file("res://scenes/night.tscn")
+		Curtain.go("res://scenes/night.tscn")
 		return
 	_stage()
 	var layer := CanvasLayer.new()
@@ -187,7 +187,7 @@ func _rail() -> void:
 		var target: String = it[2]
 		var b := UI.icon_button(it[0], it[1], func():
 			if target.begins_with("http"): OS.shell_open(target)
-			elif target != "": get_tree().change_scene_to_file(target), it[0] == "play", 56, 56)
+			elif target != "": Curtain.go(target), it[0] == "play", 56, 56)
 		b.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		rail.add_child(b)
 
@@ -386,7 +386,7 @@ func _go_room(res: Array) -> void:
 	busy = false
 	if res[0]:
 		Game.room_id = res[1]
-		get_tree().change_scene_to_file("res://scenes/room.tscn")
+		Curtain.go("res://scenes/room.tscn")
 	else:
 		status_l.text = ""
 		UI.toast(ui, str(res[1]))
@@ -446,12 +446,12 @@ func _practice() -> void:
 	go.add_child(cancel)
 	var start := UI.button("DROP IN", "primary", 18, func():
 		Game.practice = true
-		get_tree().change_scene_to_file("res://scenes/night.tscn"))
+		Curtain.go("res://scenes/night.tscn"))
 	start.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	go.add_child(start)
 
 func _staked() -> void:
-	get_tree().change_scene_to_file("res://scenes/stakes.tscn")
+	Curtain.go("res://scenes/stakes.tscn")
 
 var p_maps: HBoxContainer
 var p_bots: HBoxContainer

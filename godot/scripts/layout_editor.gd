@@ -99,8 +99,8 @@ func _reset() -> void:
 
 func _cancel() -> void:
 	Settings._ready() # back to what was saved
-	get_tree().change_scene_to_file("res://scenes/settings.tscn")
+	Curtain.go("res://scenes/settings.tscn")
 
 func _save() -> void:
 	Settings.save()
-	get_tree().change_scene_to_file("res://scenes/settings.tscn")
+	Curtain.go("res://scenes/settings.tscn")

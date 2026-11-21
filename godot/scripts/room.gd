@@ -174,7 +174,7 @@ func _on_room(r: Dictionary) -> void:
 	var me := Rooms.my_seat(r)
 	if st >= 1 and st <= 3 and me >= 0:
 		Game.practice = false
-		get_tree().change_scene_to_file("res://scenes/night.tscn")
+		Curtain.go("res://scenes/night.tscn")
 		return
 	var code := int(r["private_code"])
 	var seated := 0
@@ -330,4 +330,4 @@ func _leave() -> void:
 	Net.core.unwatch()
 	Net.watching = -1
 	Game.room_id = -1
-	get_tree().change_scene_to_file("res://scenes/home.tscn")
+	Curtain.go("res://scenes/home.tscn")

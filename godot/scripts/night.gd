@@ -390,7 +390,7 @@ func _on_room(r: Dictionary) -> void:
 			hud.show_results(_room_results())
 		if st == 0 and over:
 			# the room reopened: back to the lobby
-			get_tree().change_scene_to_file("res://scenes/room.tscn")
+			Curtain.go("res://scenes/room.tscn")
 
 func _now() -> float:
 	return Time.get_ticks_msec() / 1000.0
@@ -586,7 +586,7 @@ func exit_night() -> void:
 		Net.watching = -1
 		Game.room_id = -1
 	Sfx.ambience(false)
-	get_tree().change_scene_to_file("res://scenes/home.tscn")
+	Curtain.go("res://scenes/home.tscn")
 
 ## the coloured ring at each soldier's feet (seat colour, like the web)
 func ring_for(who: Node3D, seat: int) -> void:

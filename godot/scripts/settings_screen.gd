@@ -4,7 +4,7 @@ extends Control
 func _ready() -> void:
 	var v := Screen.frame(self, "SETTINGS")
 	var list := Screen.scroll(v)
-	var edit := UI.button("EDIT BUTTON LAYOUT  ·  move, resize or hide every button", "gold", 15, func(): get_tree().change_scene_to_file("res://scenes/layout_editor.tscn"))
+	var edit := UI.button("EDIT BUTTON LAYOUT  ·  move, resize or hide every button", "gold", 15, func(): Curtain.go("res://scenes/layout_editor.tscn"))
 	edit.custom_minimum_size = Vector2(0, 58)
 	list.add_child(edit)
 	list.add_child(_slider("Look sensitivity", Settings.sens, 8, 120, 1, func(x): Settings.sens = x; Settings.save()))

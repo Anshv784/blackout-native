@@ -70,4 +70,4 @@ func _sit(room: Dictionary) -> void:
 		UI.toast(self, "Couldn't sit: " + str(j[1]).substr(0, 90) + " (your ticket carries over)")
 		return
 	Game.room_id = id
-	get_tree().change_scene_to_file("res://scenes/room.tscn")
+	Curtain.go("res://scenes/room.tscn")
