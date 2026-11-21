@@ -1,0 +1,6 @@
+[
+    {
+        "merged": "fun.playblackout.wallet.plugin-release-20:/drawable-v21/notification_action_background.xml",
+        "source": "fun.playblackout.wallet.plugin-core-1.13.0-2:/drawable-v21/notification_action_background.xml"
+    }
+]

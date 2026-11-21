@@ -1,0 +1,36 @@
+-- Merging decision tree log ---
+manifest
+ADDED from /Users/anshverma/blackout-native/android-plugin/plugin/src/main/AndroidManifest.xml:2:1-14:12
+INJECTED from /Users/anshverma/blackout-native/android-plugin/plugin/src/main/AndroidManifest.xml:2:1-14:12
+	package
+		INJECTED from /Users/anshverma/blackout-native/android-plugin/plugin/src/main/AndroidManifest.xml
+	xmlns:android
+		ADDED from /Users/anshverma/blackout-native/android-plugin/plugin/src/main/AndroidManifest.xml:2:11-69
+application
+ADDED from /Users/anshverma/blackout-native/android-plugin/plugin/src/main/AndroidManifest.xml:3:5-7:19
+meta-data#org.godotengine.plugin.v2.BlackoutWallet
+ADDED from /Users/anshverma/blackout-native/android-plugin/plugin/src/main/AndroidManifest.xml:4:9-6:70
+	android:value
+		ADDED from /Users/anshverma/blackout-native/android-plugin/plugin/src/main/AndroidManifest.xml:6:13-67
+	android:name
+		ADDED from /Users/anshverma/blackout-native/android-plugin/plugin/src/main/AndroidManifest.xml:5:13-68
+queries
+ADDED from /Users/anshverma/blackout-native/android-plugin/plugin/src/main/AndroidManifest.xml:8:5-13:15
+intent#action:name:android.intent.action.VIEW+data:scheme:solana-wallet
+ADDED from /Users/anshverma/blackout-native/android-plugin/plugin/src/main/AndroidManifest.xml:9:9-12:18
+action#android.intent.action.VIEW
+ADDED from /Users/anshverma/blackout-native/android-plugin/plugin/src/main/AndroidManifest.xml:10:13-65
+	android:name
+		ADDED from /Users/anshverma/blackout-native/android-plugin/plugin/src/main/AndroidManifest.xml:10:21-62
+data
+ADDED from /Users/anshverma/blackout-native/android-plugin/plugin/src/main/AndroidManifest.xml:11:13-52
+	android:scheme
+		ADDED from /Users/anshverma/blackout-native/android-plugin/plugin/src/main/AndroidManifest.xml:11:19-49
+uses-sdk
+INJECTED from /Users/anshverma/blackout-native/android-plugin/plugin/src/main/AndroidManifest.xml reason: use-sdk injection requested
+INJECTED from /Users/anshverma/blackout-native/android-plugin/plugin/src/main/AndroidManifest.xml
+INJECTED from /Users/anshverma/blackout-native/android-plugin/plugin/src/main/AndroidManifest.xml
+	android:targetSdkVersion
+		INJECTED from /Users/anshverma/blackout-native/android-plugin/plugin/src/main/AndroidManifest.xml
+	android:minSdkVersion
+		INJECTED from /Users/anshverma/blackout-native/android-plugin/plugin/src/main/AndroidManifest.xml

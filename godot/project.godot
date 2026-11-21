@@ -38,3 +38,7 @@ Net="*res://scripts/net.gd"
 Game="*res://scripts/game.gd"
 Rooms="*res://scripts/rooms.gd"
 Wallet="*res://scripts/wallet.gd"
+
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/blackout_wallet/plugin.cfg")

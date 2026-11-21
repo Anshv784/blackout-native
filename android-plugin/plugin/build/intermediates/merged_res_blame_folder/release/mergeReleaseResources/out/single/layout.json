@@ -1,0 +1,22 @@
+[
+    {
+        "merged": "fun.playblackout.wallet.plugin-release-20:/layout/custom_dialog.xml",
+        "source": "fun.playblackout.wallet.plugin-core-1.13.0-2:/layout/custom_dialog.xml"
+    },
+    {
+        "merged": "fun.playblackout.wallet.plugin-release-20:/layout/ime_secondary_split_test_activity.xml",
+        "source": "fun.playblackout.wallet.plugin-core-1.13.0-2:/layout/ime_secondary_split_test_activity.xml"
+    },
+    {
+        "merged": "fun.playblackout.wallet.plugin-release-20:/layout/notification_template_part_chronometer.xml",
+        "source": "fun.playblackout.wallet.plugin-core-1.13.0-2:/layout/notification_template_part_chronometer.xml"
+    },
+    {
+        "merged": "fun.playblackout.wallet.plugin-release-20:/layout/notification_template_part_time.xml",
+        "source": "fun.playblackout.wallet.plugin-core-1.13.0-2:/layout/notification_template_part_time.xml"
+    },
+    {
+        "merged": "fun.playblackout.wallet.plugin-release-20:/layout/ime_base_split_test_activity.xml",
+        "source": "fun.playblackout.wallet.plugin-core-1.13.0-2:/layout/ime_base_split_test_activity.xml"
+    }
+]

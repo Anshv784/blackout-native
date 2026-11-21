@@ -1,0 +1,34 @@
+{
+    "logs": [
+        {
+            "outputFile": "fun.playblackout.wallet.plugin-release-20:/values-te/values-te.xml",
+            "map": [
+                {
+                    "source": "/Users/anshverma/.gradle/caches/8.11.1/transforms/413f2d20f75668e90c9731bf4413f392/transformed/core-1.13.0/res/values-te/values-te.xml",
+                    "from": {
+                        "startLines": "2,3,4,5,6,7,8,9",
+                        "startColumns": "4,4,4,4,4,4,4,4",
+                        "startOffsets": "55,157,265,367,468,574,681,805",
+                        "endColumns": "101,107,101,100,105,106,123,100",
+                        "endOffsets": "152,260,362,463,569,676,800,901"
+                    }
+                }
+            ]
+        },
+        {
+            "outputFile": "fun.playblackout.wallet.plugin-mergeReleaseResources-18:/values-te/values-te.xml",
+            "map": [
+                {
+                    "source": "/Users/anshverma/.gradle/caches/8.11.1/transforms/413f2d20f75668e90c9731bf4413f392/transformed/core-1.13.0/res/values-te/values-te.xml",
+                    "from": {
+                        "startLines": "2,3,4,5,6,7,8,9",
+                        "startColumns": "4,4,4,4,4,4,4,4",
+                        "startOffsets": "55,157,265,367,468,574,681,805",
+                        "endColumns": "101,107,101,100,105,106,123,100",
+                        "endOffsets": "152,260,362,463,569,676,800,901"
+                    }
+                }
+            ]
+        }
+    ]
+}

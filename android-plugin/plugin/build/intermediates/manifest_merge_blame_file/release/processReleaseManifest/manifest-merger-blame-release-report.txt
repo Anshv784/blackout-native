@@ -1,0 +1,31 @@
+1<?xml version="1.0" encoding="utf-8"?>
+2<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+3    package="fun.playblackout.wallet" >
+4
+5    <uses-sdk android:minSdkVersion="24" />
+6
+7    <queries>
+7-->/Users/anshverma/blackout-native/android-plugin/plugin/src/main/AndroidManifest.xml:8:5-13:15
+8        <intent>
+8-->/Users/anshverma/blackout-native/android-plugin/plugin/src/main/AndroidManifest.xml:9:9-12:18
+9            <action android:name="android.intent.action.VIEW" />
+9-->/Users/anshverma/blackout-native/android-plugin/plugin/src/main/AndroidManifest.xml:10:13-65
+9-->/Users/anshverma/blackout-native/android-plugin/plugin/src/main/AndroidManifest.xml:10:21-62
+10
+11            <data android:scheme="solana-wallet" />
+11-->/Users/anshverma/blackout-native/android-plugin/plugin/src/main/AndroidManifest.xml:11:13-52
+11-->/Users/anshverma/blackout-native/android-plugin/plugin/src/main/AndroidManifest.xml:11:19-49
+12        </intent>
+13    </queries>
+14
+15    <application>
+15-->/Users/anshverma/blackout-native/android-plugin/plugin/src/main/AndroidManifest.xml:3:5-7:19
+16        <meta-data
+16-->/Users/anshverma/blackout-native/android-plugin/plugin/src/main/AndroidManifest.xml:4:9-6:70
+17            android:name="org.godotengine.plugin.v2.BlackoutWallet"
+17-->/Users/anshverma/blackout-native/android-plugin/plugin/src/main/AndroidManifest.xml:5:13-68
+18            android:value="fun.playblackout.wallet.BlackoutWallet" />
+18-->/Users/anshverma/blackout-native/android-plugin/plugin/src/main/AndroidManifest.xml:6:13-67
+19    </application>
+20
+21</manifest>
