@@ -19,6 +19,9 @@ const TIPS := [
 	"Crouch to move silently. Go prone and you're almost invisible.",
 	"The Warden sees everything. It tells no one.",
 	"Footsteps and gunfire show up on your screen as pings. Listen.",
+	"Crouch to move silently. Prone and you're almost invisible.",
+	"In the Meadow, the grass is the only cover.",
+	"Every night is provably fair: VRF picks the loot and the zone.",
 ]
 
 var phase := 0.0
@@ -27,6 +30,9 @@ var tip: Label
 var logo: Control
 var held := []
 var started := false
+var bgv: VideoStreamPlayer
+var pct: Label
+var tip_t := 0.0
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -36,6 +42,31 @@ func _ready() -> void:
 	bg.color = Color("#020203")
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
+	# the web's cinematic, dark, behind the logo (fades in so the first frame matches the splash)
+	if not "--splash-shot" in OS.get_cmdline_user_args():
+		bgv = VideoStreamPlayer.new()
+		bgv.stream = load("res://assets/video/lobby_loop.ogv")
+		bgv.expand = true
+		bgv.loop = true
+		bgv.set_anchors_preset(Control.PRESET_FULL_RECT)
+		bgv.modulate = Color(0.42, 0.42, 0.46, 0.0)
+		bgv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(bgv)
+		bgv.play()
+		create_tween().tween_property(bgv, "modulate:a", 1.0, 1.2).set_delay(0.25)
+		var vig := TextureRect.new()
+		var g := Gradient.new()
+		g.colors = PackedColorArray([Color(0.008, 0.008, 0.012, 0.0), Color(0.008, 0.008, 0.012, 0.92)])
+		var gt := GradientTexture2D.new()
+		gt.gradient = g
+		gt.fill = GradientTexture2D.FILL_RADIAL
+		gt.fill_from = Vector2(0.5, 0.45)
+		gt.fill_to = Vector2(1.05, 1.0)
+		vig.texture = gt
+		vig.stretch_mode = TextureRect.STRETCH_SCALE
+		vig.set_anchors_preset(Control.PRESET_FULL_RECT)
+		vig.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(vig)
 	# everything centred in one column: the lens, the word, the bar, a tip
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -61,10 +92,23 @@ func _ready() -> void:
 	bar.add_theme_stylebox_override("background", UI.box(Color(1, 1, 1, 0.08), Color(0, 0, 0, 0), 3, 0))
 	bar.modulate.a = 0
 	col.add_child(bar)
-	tip = UI.label(TIPS.pick_random(), 13, UI.DIM, UI.mono)
+	pct = UI.label("0%", 13, UI.GOLD, UI.mono)
+	pct.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pct.modulate.a = 0
+	col.add_child(pct)
+	tip = UI.label(TIPS.pick_random(), 15, Color("#c9d0e0"), UI.body)
 	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tip.modulate.a = 0
 	col.add_child(tip)
+	var kick := UI.label("●  THE WARDEN IS WATCHING", 11, UI.DIM, UI.mono)
+	kick.anchor_top = 1.0
+	kick.anchor_bottom = 1.0
+	kick.anchor_right = 1.0
+	kick.offset_top = -40
+	kick.offset_left = 24
+	kick.offset_right = -24
+	kick.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	add_child(kick)
 	if "--splash-shot" in OS.get_cmdline_user_args():
 		phase = 99.0
 		await get_tree().process_frame
@@ -78,6 +122,7 @@ func _ready() -> void:
 	t2.tween_interval(0.15)
 	t2.tween_property(bar, "modulate:a", 1.0, 0.3)
 	t2.parallel().tween_property(tip, "modulate:a", 1.0, 0.3)
+	t2.parallel().tween_property(pct, "modulate:a", 1.0, 0.3)
 	t2.tween_callback(_start_loading)
 
 var next_i := 0
@@ -87,6 +132,15 @@ func _start_loading() -> void:
 func _process(dt: float) -> void:
 	phase += dt
 	logo.queue_redraw()
+	if pct:
+		pct.text = "%d%%" % int(bar.value)
+	tip_t += dt
+	if tip_t > 2.6 and tip:
+		tip_t = 0.0
+		var tw := create_tween()
+		tw.tween_property(tip, "modulate:a", 0.0, 0.2)
+		tw.tween_callback(func(): tip.text = TIPS[(TIPS.find(tip.text) + 1) % TIPS.size()])
+		tw.tween_property(tip, "modulate:a", 1.0, 0.25)
 	if not started:
 		return
 	# one resource per frame, in order: the bar moves and nothing waits on a background thread
@@ -107,6 +161,7 @@ func _process(dt: float) -> void:
 	var tw := create_tween().set_parallel()
 	tw.tween_property(bar, "modulate:a", 0.0, 0.2)
 	tw.tween_property(tip, "modulate:a", 0.0, 0.2)
+	tw.tween_property(pct, "modulate:a", 0.0, 0.2)
 	await tw.finished
 	Curtain.go(next)
 

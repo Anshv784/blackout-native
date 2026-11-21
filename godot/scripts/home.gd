@@ -71,63 +71,63 @@ func _pick_spot() -> void:
 				stand = Vector3(p.x, 0, p.y)
 				view_dir = Vector3(d.x, 0, d.y)
 func _stage() -> void:
+	# behind everything: the web's cinematic on a loop (a canvas layer the 3D draws over)
+	var vl := CanvasLayer.new()
+	vl.layer = -1
+	add_child(vl)
+	var v := VideoStreamPlayer.new()
+	v.stream = load("res://assets/video/lobby_loop.ogv")
+	v.expand = true
+	v.loop = true
+	v.set_anchors_preset(Control.PRESET_FULL_RECT)
+	v.modulate = Color(0.8, 0.8, 0.85)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vl.add_child(v)
+	v.play()
 	var env := WorldEnvironment.new()
 	var e := Environment.new()
-	e.background_mode = Environment.BG_COLOR
-	e.background_color = Color("#030406")
+	e.background_mode = Environment.BG_CANVAS
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color("#1c2440")
-	e.ambient_light_energy = 0.6
+	e.ambient_light_color = Color("#2a3460")
+	e.ambient_light_energy = 0.9
 	e.tonemap_mode = Environment.TONE_MAPPER_ACES
-	e.fog_enabled = true
-	e.fog_light_color = Color("#030406")
-	e.fog_density = 0.07
-	e.glow_enabled = not OS.has_feature("mobile")
 	env.environment = e
 	add_child(env)
-	var yard := Node3D.new()
-	yard.set_script(load("res://scripts/yard.gd"))
-	add_child(yard)
-	yard.map_id = 0
-	yard.build()
-	_pick_spot()
-	yard.light_near(stand)
+	stand = Vector3.ZERO
+	view_dir = Vector3(0, 0, 1)
 	op = Node3D.new()
 	op.set_script(Soldier)
 	add_child(op)
 	op.setup(Game.operator)
 	op.set_gun(3)
-	op.position = stand
-	# face the camera, turned a little
-	var to_cam := Vector2(view_dir.x, view_dir.z)
-	op.rotation.y = -atan2(to_cam.y, to_cam.x) - PI / 2.0 + 0.45
+	op.rotation.y = PI + 0.4
+	# a soft shadow under the feet so the operator stands on the scene, not floats over it
+	var sh := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(1.8, 1.8)
+	sh.mesh = pm
+	var sm := ShaderMaterial.new()
+	sm.shader = load("res://scripts/shadow.gdshader")
+	sh.material_override = sm
+	sh.position.y = 0.01
+	add_child(sh)
 	var key := SpotLight3D.new()
-	key.position = stand + view_dir * 2.2 + Vector3(0, 3.2, 0)
+	key.position = Vector3(1.6, 4.2, 2.6)
 	key.light_color = Color("#ffd8a0")
-	key.light_energy = 7.0
-	key.spot_angle = 20
+	key.light_energy = 9.0
+	key.spot_angle = 24
 	key.spot_range = 9
-	key.shadow_enabled = not OS.has_feature("mobile")
 	add_child(key)
-	key.look_at(stand + Vector3(0, 0.9, 0))
+	key.look_at(Vector3(0, 0.9, 0))
 	var rim := OmniLight3D.new()
-	rim.position = stand - view_dir * 1.2 + Vector3(0, 2.0, 0)
-	rim.light_color = Color("#6f8cff")
-	rim.light_energy = 1.8
-	rim.omni_range = 3.5
+	rim.position = Vector3(-1.4, 2.2, -1.2)
+	rim.light_color = Color("#7f9cff")
+	rim.light_energy = 3.0
+	rim.omni_range = 4
 	add_child(rim)
 	cam = Camera3D.new()
-	cam.fov = 40
+	cam.fov = 34
 	add_child(cam)
-	# a cool rim from behind and floating dust in the lamp light, like the web's lobby
-	var back := DirectionalLight3D.new()
-	back.light_color = Color("#7f9cff")
-	back.light_energy = 0.55
-	add_child(back)
-	back.look_at_from_position(stand - view_dir * 3 + Vector3(0, 3, 0), stand + Vector3(0, 1, 0))
-	_dust()
-	e.ambient_light_energy = 0.75
-	e.fog_density = 0.045
 
 func _process(dt: float) -> void:
 	if op:
@@ -135,9 +135,9 @@ func _process(dt: float) -> void:
 	if cam:
 		drift += dt * 0.12
 		# the operator sits left of centre: aim the camera a little to their left
-		var side := Vector3(-view_dir.z, 0, view_dir.x)
-		cam.position = stand + view_dir * 4.7 + Vector3(0, 1.7, 0) + side * (0.5 + sin(drift) * 0.2)
-		cam.look_at(stand + Vector3(0, 1.05, 0) - side * 0.9)
+		# operator a little left of centre, the camera breathing slowly
+		cam.position = Vector3(1.15 + sin(drift) * 0.12, 1.45, 4.6)
+		cam.look_at(Vector3(1.15, 1.0, 0))
 
 func _shade() -> void:
 	# dark on the right (behind the buttons) and along the bottom, like the web's lobby
