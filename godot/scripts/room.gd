@@ -85,7 +85,10 @@ func _on_room(r: Dictionary) -> void:
 	for c in controls.get_children():
 		c.queue_free()
 	var host: bool = r["host"] == Net.pubkey()
-	if st == 0:
+	if st == 0 and int(r["stake"]) > 0:
+		var due := int(r["start_slot"])
+		controls.add_child(UI.label("STAKED TABLE · %.2f SOL · pot %.3f SOL · %s" % [float(r["stake"]) / 1e9, float(r["pot"]) / 1e9, "starts when the timer runs out" if due > 0 else "waiting for a second staker"], 13, UI.GOLD, UI.mono))
+	elif st == 0:
 		if host:
 			controls.add_child(UI.button("SEATS −", "ghost", 12, func(): _send(["set_size", Game.room_id, maxi(2, int(room["max_players"]) - 1)])))
 			controls.add_child(UI.button("SEATS +", "ghost", 12, func(): _send(["set_size", Game.room_id, mini(8, int(room["max_players"]) + 1)])))
@@ -118,6 +121,10 @@ func _process(_dt: float) -> void:
 	if not room.is_empty() and int(room["status"]) in [0, 5] and now - last_beat > 8.0 and Rooms.my_seat(room) >= 0:
 		last_beat = now
 		Net.fire([["heartbeat", Game.room_id]])
+		# a staked table has no host: seated players start it once its timer is up (staggered)
+		var due := int(room["start_slot"])
+		if int(room["status"]) == 0 and int(room["stake"]) > 0 and due > 0 and Time.get_unix_time_from_system() >= due + 1 + Rooms.my_seat(room) * 1.5:
+			Net.fire([["start", Game.room_id, 0]])
 
 func _leave() -> void:
 	leaving = true

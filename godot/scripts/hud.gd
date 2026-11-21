@@ -55,3 +55,16 @@ func _on_home_pressed() -> void:
 	if not Game.practice and Game.room_id >= 0:
 		Net.core.unwatch()
 	get_tree().change_scene_to_file("res://scenes/home.tscn")
+
+var hurt_rect: ColorRect
+func hurt() -> void:
+	if hurt_rect == null:
+		hurt_rect = ColorRect.new()
+		hurt_rect.color = Color(0.7, 0.02, 0.02, 0.0)
+		hurt_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+		hurt_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(hurt_rect)
+		move_child(hurt_rect, 0)
+	hurt_rect.color.a = 0.32
+	var t := hurt_rect.create_tween()
+	t.tween_property(hurt_rect, "color:a", 0.0, 0.45)

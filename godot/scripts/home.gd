@@ -115,9 +115,10 @@ func _rail() -> void:
 	logo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	logo.custom_minimum_size = Vector2(56, 34)
 	rail.add_child(logo)
-	for item in [["PLAY", ""], ["OPERATOR", "res://scenes/operators.tscn"], ["BOARD", "res://scenes/board.tscn"], ["SETTINGS", "res://scenes/settings.tscn"], ["HOW", "res://scenes/how.tscn"]]:
+	for item in [["PLAY", ""], ["OPERATOR", "res://scenes/operators.tscn"], ["BOARD", "res://scenes/board.tscn"], ["QUESTS", "https://playblackout.fun/#/claim"], ["SETTINGS", "res://scenes/settings.tscn"], ["HOW", "res://scenes/how.tscn"]]:
 		var b := UI.button(item[0], "gold" if item[0] == "PLAY" else "ghost", 10, func():
-			if item[1] != "": get_tree().change_scene_to_file(item[1]))
+			if item[1].begins_with("http"): OS.shell_open(item[1])
+			elif item[1] != "": get_tree().change_scene_to_file(item[1]))
 		b.custom_minimum_size = Vector2(56, 52)
 		rail.add_child(b)
 
@@ -240,9 +241,49 @@ func _join_code() -> void:
 	status_l.text = "finding room %s…" % c
 	_go_room(await Rooms.join_code(int(c)))
 
+## practice: pick the map and how good the bots are, then drop in (offline, the real rules)
 func _practice() -> void:
-	Game.practice = true
-	get_tree().change_scene_to_file("res://scenes/night.tscn")
+	var pop := PanelContainer.new()
+	pop.set_anchors_preset(Control.PRESET_CENTER)
+	pop.position = Vector2(-220, -130)
+	pop.custom_minimum_size = Vector2(440, 0)
+	ui.add_child(pop)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	pop.add_child(v)
+	v.add_child(UI.label("PRACTICE · YOU VS 5 BOTS · OFFLINE", 13, UI.GOLD, UI.mono))
+	var maps := HBoxContainer.new()
+	v.add_child(maps)
+	var bots := HBoxContainer.new()
+	v.add_child(bots)
+	p_maps = maps
+	p_bots = bots
+	_practice_refresh()
+	var go := HBoxContainer.new()
+	go.add_theme_constant_override("separation", 8)
+	v.add_child(go)
+	var cancel := UI.button("CANCEL", "ghost", 14, func(): pop.queue_free())
+	go.add_child(cancel)
+	var start := UI.button("DROP IN", "primary", 18, func():
+		Game.practice = true
+		get_tree().change_scene_to_file("res://scenes/night.tscn"))
+	start.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	go.add_child(start)
 
 func _staked() -> void:
-	UI.toast(ui, "Staked tables use devnet SOL in this build. Connect a phone wallet first.")
+	get_tree().change_scene_to_file("res://scenes/stakes.tscn")
+
+var p_maps: HBoxContainer
+var p_bots: HBoxContainer
+func _practice_refresh() -> void:
+	_pick_row(p_maps, ["THE YARD", "THE MEADOW"], Game.map_choice, func(i): Game.map_choice = i; _practice_refresh())
+	_pick_row(p_bots, ["EASY", "NORMAL", "HARD"], [1, 0, 2].find(Game.bots), func(i): Game.bots = [1, 0, 2][i]; _practice_refresh())
+
+func _pick_row(row: HBoxContainer, labels: Array, cur: int, on: Callable) -> void:
+	for c in row.get_children():
+		c.queue_free()
+	for i in labels.size():
+		var b := UI.button(labels[i], "gold" if i == cur else "ghost", 13)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.pressed.connect(on.bind(i))
+		row.add_child(b)

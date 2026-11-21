@@ -62,6 +62,21 @@ func _ready() -> void:
 	row.add_child(choose)
 	row.add_child(UI.button("▶", "ghost", 20, func(): _pick(1)))
 	_label()
+	if "--shot" in OS.get_cmdline_user_args():
+		var rot := OS.get_cmdline_user_args()
+		for a in rot:
+			if a.begins_with("--rot="):
+				var p := a.substr(6).split(",")
+				GunFit.rot = Vector3(float(p[0]), float(p[1]), float(p[2]))
+				_spawn()
+			if a.begins_with("--pos="):
+				var p := a.substr(6).split(",")
+				GunFit.pos = Vector3(float(p[0]), float(p[1]), float(p[2]))
+				_spawn()
+		op.rotation.y = PI * 0.5
+		await get_tree().create_timer(2.0).timeout
+		get_viewport().get_texture().get_image().save_png("user://op.png")
+		get_tree().quit()
 
 func _spawn() -> void:
 	if op:

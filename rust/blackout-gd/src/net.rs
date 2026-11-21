@@ -27,6 +27,7 @@ enum Data {
     Slot(u64),
     Board(Vec<u8>),
     Balance(u64),
+    Text(String),
 }
 
 struct Shared {
@@ -135,7 +136,8 @@ fn parse_ix(me: Pk, a: &VarArray) -> Result<Vec<Ix>, String> {
                     name16[13 + k] = *x;
                 }
             }
-            vec![ix::join(me, room, n(2) as u8, name16, pk(4), n(5) as u32, None)]
+            let ticket = (n(7) > 0).then(|| ix::ticket_pda(room, n(7) as u32, &me));
+            vec![ix::join(me, room, n(2) as u8, name16, pk(4), n(5) as u32, ticket)]
         }
         "claim" => vec![ix::claim_room(me, room, n(2) as u8, n(3) != 0, n(4) as u32)],
         "claim_join" => {
@@ -253,6 +255,51 @@ impl NetCore {
             "slot" => self.spawn(|s| s.tee()?.0.slot().map(Data::Slot)),
             "board" => self.spawn(|s| s.base.account(&ix::board_pda()).map(|d| Data::Board(d.unwrap_or_default()))),
             "balance" => self.spawn(move |s| s.base.balance(&me).map(Data::Balance)),
+            // a staked seat's ticket: [room, wallet]. Returns JSON {match, have} when this key
+            // already holds the ticket, or {match, tx} with a transaction for the wallet to sign
+            // (it pays the stake + rent to the session key, which buys the ticket; one transaction).
+            "stake_tx" => {
+                let room = args.get(0).map(|v| v.to::<i64>()).unwrap_or(0) as u64;
+                let wallet = args.get(1).and_then(|v| Pk::parse(&v.to::<GString>().to_string()));
+                self.spawn(move |s| {
+                    let wallet = wallet.ok_or("connect a wallet first")?;
+                    let (tee, _) = s.tee()?;
+                    let r = tee.account(&ix::room_pda(room))?.and_then(|d| accounts::room(&d)).ok_or("room not found")?;
+                    let m = r.match_no + 1;
+                    if s.base.account(&ix::ticket_pda(room, m, &me))?.is_some() {
+                        return Ok(Data::Text(format!("{{\"match\":{m},\"have\":true}}")));
+                    }
+                    let rent = s.base.rent_exempt(ix::TICKET_LEN)?;
+                    let min = s.base.rent_exempt(0)?;
+                    let have = s.base.balance(&me)?;
+                    let float = min + 50_000;
+                    let lamports = r.stake + rent + float.saturating_sub(have);
+                    let (bh, _) = s.base.latest_blockhash()?;
+                    let mut tx = Tx::new(&[ix::system_transfer(wallet, me, lamports), ix::buy_ticket(me, room, m, wallet)], wallet, bh);
+                    tx.sign(&s.kp);
+                    use base64::Engine;
+                    let b64 = base64::engine::general_purpose::STANDARD.encode(tx.serialize());
+                    Ok(Data::Text(format!("{{\"match\":{m},\"tx\":\"{b64}\",\"lamports\":{lamports}}}")))
+                })
+            }
+            // a transaction the wallet signed (base64): send it to Solana and wait for it
+            "send_base" => {
+                let b64 = args.get(0).map(|v| v.to::<GString>().to_string()).unwrap_or_default();
+                self.spawn(move |s| {
+                    use base64::Engine;
+                    let raw = base64::engine::general_purpose::STANDARD.decode(b64).map_err(|e| e.to_string())?;
+                    let sig = s.base.send_raw(&raw)?;
+                    let deadline = Instant::now() + Duration::from_secs(45);
+                    while Instant::now() < deadline {
+                        if let Some(st) = s.base.signature_status(&sig)? {
+                            return st.map(|_| Data::Sig(sig.clone())).map_err(|e| format!("failed on Solana: {e}"));
+                        }
+                        let _ = s.base.send_raw(&raw);
+                        std::thread::sleep(Duration::from_millis(1500));
+                    }
+                    Err(format!("not confirmed: {sig}"))
+                })
+            }
             k @ ("send" | "send_fast") => {
                 let confirm = k == "send";
                 let mut all = vec![];
@@ -320,6 +367,7 @@ impl NetCore {
                                 Data::Sig(s) => s.to_variant(),
                                 Data::Slot(s) => (s as i64).to_variant(),
                                 Data::Balance(b) => (b as i64).to_variant(),
+                                Data::Text(t) => t.to_variant(),
                                 Data::Board(b) => convert::board(&b).to_variant(),
                                 Data::Rooms(rs) => {
                                     let mut arr = VarArray::new();

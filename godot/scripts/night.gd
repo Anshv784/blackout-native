@@ -40,6 +40,7 @@ var buttons := 0
 
 var others := {}      # seat -> soldier
 var me_body: Node3D
+var minimap: Control
 var loot_nodes := {}  # id -> Node3D
 var tracers: MultiMeshInstance3D
 var zone_ring: MeshInstance3D
@@ -78,6 +79,8 @@ func _ready() -> void:
 	cam_yaw = atan2(24.0 - p.y, 24.0 - p.x)
 	_make_tracers()
 	_make_zone()
+	Sfx.ambience(true)
+	tree_exiting.connect(func(): Sfx.ambience(false))
 
 const Soldier := preload("res://scripts/soldier.gd")
 
@@ -131,6 +134,7 @@ func _physics_process(dt: float) -> void:
 		over = night.step()
 		prev = cur
 		cur = night.view()
+		_events()
 		touch.after_tick()
 		if over:
 			hud.show_results(night.results())
@@ -214,6 +218,11 @@ func _process(_dt: float) -> void:
 	zone_ring.position = Vector3(z.x, 0.05, z.y)
 	zone_ring.scale = Vector3(z.z, 1, z.z)
 	hud.update(cur)
+	if minimap == null:
+		minimap = Control.new()
+		minimap.set_script(load("res://scripts/minimap.gd"))
+		hud.add_child(minimap)
+	minimap.show_view(cur, yard.map_id, cam_yaw)
 
 func _draw_others(t: float) -> void:
 	var seen := {}
@@ -335,6 +344,7 @@ func _on_view(v: Dictionary) -> void:
 	prev = cur if not cur.is_empty() else v
 	cur = v
 	acc = 0.0
+	_events()
 
 func _on_room(r: Dictionary) -> void:
 	if int(r["id"]) != Game.room_id:
@@ -429,3 +439,50 @@ func seat_name(s: int) -> String:
 		if n != "":
 			return n
 	return "BOT %d" % (s + 1)
+
+# ---------------------------------------------------------------- feedback (sound, flashes, hits)
+
+var heard_pings := {}
+func _events() -> void:
+	if prev.is_empty() or cur.is_empty():
+		return
+	var a: Dictionary = prev["me"]
+	var b: Dictionary = cur["me"]
+	if int(b["last_shot"]) != int(a["last_shot"]) and int(b["last_shot"]) > 0:
+		Sfx.shot(int(b["weapon"]))
+		_flash(me, 1.0)
+	if int(b["reload"]) > 0 and int(a["reload"]) == 0:
+		Sfx.reload(int(b["weapon"]))
+	if int(b["hit_tick"]) != int(a["hit_tick"]) and int(b["hit_tick"]) > 0:
+		Sfx.hit()
+		hud.hurt()
+		if Settings.haptics:
+			Input.vibrate_handheld(35)
+	# others you can see firing
+	for e in cur["players"]:
+		if int(e["flags"]) & 4 and others.has(int(e["seat"])):
+			var o: Node3D = others[int(e["seat"])]
+			_flash(o, 0.8)
+			Sfx.shot(int(e["weapon"]), me.position.distance_to(o.position))
+	# shots you only hear
+	for p in cur["pings"]:
+		var key := "%d:%d" % [int(p.x), int(p.y)]
+		if int(p.z) == 2 and not heard_pings.has(key):
+			heard_pings[key] = true
+			Sfx.shot(3, float(p.w))
+	if heard_pings.size() > 200:
+		heard_pings.clear()
+
+## a muzzle flash: a short burst of light at the gun
+func _flash(who: Node3D, k: float) -> void:
+	var l: OmniLight3D = who.get_node_or_null("Muzzle")
+	if l == null:
+		l = OmniLight3D.new()
+		l.name = "Muzzle"
+		l.light_color = Color("#ffd27a")
+		l.omni_range = 5.0
+		l.position = Vector3(0.25, 1.35, -0.8)
+		who.add_child(l)
+	l.light_energy = 6.0 * k
+	var t := l.create_tween()
+	t.tween_property(l, "light_energy", 0.0, 0.08)

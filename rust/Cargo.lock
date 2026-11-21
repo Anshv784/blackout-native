@@ -62,6 +62,7 @@ dependencies = [
 name = "blackout-gd"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "blackout-chain",
  "blackout-core",
  "bytemuck",

@@ -38,6 +38,7 @@ Net="*res://scripts/net.gd"
 Game="*res://scripts/game.gd"
 Rooms="*res://scripts/rooms.gd"
 Wallet="*res://scripts/wallet.gd"
+Sfx="*res://scripts/sfx.gd"
 
 [editor_plugins]
 

@@ -12,3 +12,4 @@ blackout-core = { path = "../blackout-core" }
 blackout-chain = { path = "../blackout-chain" }
 bytemuck = "1.16"
 rand = "0.8"
+base64 = "0.22"
