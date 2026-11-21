@@ -105,3 +105,140 @@ func toast(parent: Node, text: String) -> void:
 	t.tween_interval(3.0)
 	t.tween_property(p, "modulate:a", 0.0, 0.4)
 	t.tween_callback(p.queue_free)
+
+# ---------------------------------------------------------------- v2: the web's components
+
+func icon(name: String, px := 22, color := FG) -> TextureRect:
+	var t := TextureRect.new()
+	t.texture = load("res://assets/icons/%s.svg" % name)
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	t.custom_minimum_size = Vector2(px, px)
+	t.modulate = color
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return t
+
+## a glass card like the web's (rgba(14,17,27,.88), 1px line, rounded)
+func glass(radius := 14, pad := 14, border := LINE, bg := Color(0.055, 0.067, 0.106, 0.88)) -> StyleBoxFlat:
+	return box(bg, border, radius, pad)
+
+## press feedback for any control: a quick shrink and a tick of vibration
+func pressable(c: Control) -> void:
+	c.gui_input.connect(func(e):
+		if e is InputEventScreenTouch or (e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT):
+			c.pivot_offset = c.size / 2
+			var t := c.create_tween()
+			t.tween_property(c, "scale", Vector2(0.96, 0.96) if e.pressed else Vector2.ONE, 0.07))
+
+## an icon over a small mono label (rails, tiles)
+func icon_button(icon_name: String, text: String, on_press: Callable, active := false, w := 56, h := 52, icon_px := 20) -> Button:
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(w, h)
+	var bg := Color(GOLD, 0.1) if active else Color(0, 0, 0, 0)
+	for st in ["normal", "hover", "focus", "disabled"]:
+		b.add_theme_stylebox_override(st, box(bg, Color(0, 0, 0, 0), 12, 4))
+	b.add_theme_stylebox_override("pressed", box(Color(1, 1, 1, 0.08), Color(0, 0, 0, 0), 12, 4))
+	var v := VBoxContainer.new()
+	v.set_anchors_preset(Control.PRESET_FULL_RECT)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 3)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(v)
+	var c := GOLD if active else DIM
+	var ic := icon(icon_name, icon_px, c)
+	ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(ic)
+	if text != "":
+		var l := label(text.to_upper(), 8, c, mono)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(l)
+	b.pressed.connect(func():
+		if Settings.haptics: Input.vibrate_handheld(8)
+		on_press.call())
+	pressable(b)
+	return b
+
+## the BLACKOUT wordmark: the O is the lens
+func wordmark(px := 44) -> HBoxContainer:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 0)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var a := label("BLACK", px, FG, display)
+	h.add_child(a)
+	var lens := Control.new()
+	lens.custom_minimum_size = Vector2(px * 0.82, px)
+	lens.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lens.draw.connect(func():
+		var c := Vector2(px * 0.41, px * 0.62)
+		var r := px * 0.3
+		lens.draw_arc(c, r, 0, TAU, 48, GOLD, px * 0.11, true)
+		lens.draw_circle(c, r * 0.42, Color("#fff1c9")))
+	h.add_child(lens)
+	h.add_child(label("UT", px, FG, display))
+	return h
+
+## the big gold PLAY button with the web's sweeping shine
+func play_button(text: String, sub: String, on_press: Callable) -> Button:
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	var st := StyleBoxFlat.new()
+	st.bg_color = Color("#ffcf52")
+	st.set_corner_radius_all(16)
+	st.border_width_bottom = 4
+	st.border_color = Color("#c9952b")
+	st.shadow_color = Color(1, 0.77, 0.24, 0.28)
+	st.shadow_size = 14
+	st.anti_aliasing = true
+	for s in ["normal", "hover", "focus", "disabled"]:
+		b.add_theme_stylebox_override(s, st)
+	var pr := st.duplicate()
+	pr.bg_color = Color("#ffe08a")
+	b.add_theme_stylebox_override("pressed", pr)
+	b.clip_contents = true
+	var v := VBoxContainer.new()
+	v.set_anchors_preset(Control.PRESET_FULL_RECT)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 0)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(v)
+	var t := label(text, 28, Color("#141006"), display)
+	t.name = "Title"
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(t)
+	var s2 := label(sub.to_upper(), 9, Color(0.08, 0.06, 0.02, 0.7), mono)
+	s2.name = "Sub"
+	s2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(s2)
+	var shine := ColorRect.new()
+	shine.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sm := ShaderMaterial.new()
+	sm.shader = load("res://scripts/shine.gdshader")
+	shine.material = sm
+	shine.set_anchors_preset(Control.PRESET_FULL_RECT)
+	b.add_child(shine)
+	b.pressed.connect(func():
+		if Settings.haptics: Input.vibrate_handheld(14)
+		on_press.call())
+	pressable(b)
+	return b
+
+## a small chip (top bar): icon + mono text
+func chip(icon_name: String, text: String, color := FG, border := LINE, on_press := Callable()) -> Button:
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.text = text
+	b.icon = load("res://assets/icons/%s.svg" % icon_name) if icon_name != "" else null
+	b.expand_icon = false
+	b.add_theme_constant_override("icon_max_width", 16)
+	b.add_theme_font_override("font", mono)
+	b.add_theme_font_size_override("font_size", 12)
+	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color"]:
+		b.add_theme_color_override(c, color)
+	for s in ["normal", "hover", "focus", "pressed"]:
+		b.add_theme_stylebox_override(s, box(Color(0.047, 0.055, 0.086, 0.85), border, 10, 10))
+	b.custom_minimum_size = Vector2(0, 34)
+	if on_press.is_valid():
+		b.pressed.connect(on_press)
+	pressable(b)
+	return b
