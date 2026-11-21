@@ -12,6 +12,8 @@ const BUILDING_ROOF := Color("#2b2e35")
 const OTHER_ROOF := Color("#4a4f5a")
 
 var data: Dictionary = {}
+## every wall with its box, for fading the ones between the camera and you (like the web)
+var walls: Array = [] # [MeshInstance3D, AABB, kind]
 var _mats := {}
 var _box: ArrayMesh
 
@@ -28,6 +30,7 @@ func light_near(p: Vector3) -> void:
 
 func build() -> void:
 	lamp_lights.clear()
+	walls.clear()
 	for c in get_children():
 		c.queue_free()
 	var f := FileAccess.open("res://assets/maps/map%d.json" % map_id, FileAccess.READ)
@@ -135,6 +138,8 @@ func _wall(b: Dictionary, edges: PackedVector3Array) -> void:
 	mi.set_surface_override_material(0, _side_mat(_tex_for(b), kind, rep))
 	mi.set_surface_override_material(1, _roof_mat(kind, _tex_for(b), rep))
 	add_child(mi)
+	if kind != "border":
+		walls.append([mi, AABB(Vector3(x + 0.05, 0, y + 0.05), Vector3(w - 0.1, height, h - 0.1)), kind])
 	if kind != "fence":
 		var yy := height + 0.002
 		var c := [Vector3(x, yy, y), Vector3(x + w, yy, y), Vector3(x + w, yy, y + h), Vector3(x, yy, y + h)]
@@ -403,3 +408,15 @@ func _grass() -> void:
 	mmi.multimesh = mm
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mmi)
+
+## the web's occlusion: walls crossing the line from the camera to you fade to 18%
+func fade_between(cam: Vector3, target: Vector3, dt: float) -> void:
+	var k := 1.0 - pow(0.0001, dt)
+	for w in walls:
+		var mi: MeshInstance3D = w[0]
+		var blocked: bool = (w[1] as AABB).intersects_segment(cam, target)
+		var want := 0.82 if blocked else 0.0
+		if absf(mi.transparency - want) > 0.01:
+			mi.transparency += (want - mi.transparency) * k
+		elif mi.transparency != want:
+			mi.transparency = want

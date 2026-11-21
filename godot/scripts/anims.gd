@@ -6,8 +6,14 @@ extends Node
 
 var library: AnimationLibrary
 
+const BAKED := "res://assets/models/chars/anims_lib.res"
+
 func get_library(char_hips_y: float) -> AnimationLibrary:
 	if library:
+		return library
+	# shipped pre-converted (tools/bake_anims.gd): phones load it instead of converting at startup
+	if ResourceLoader.exists(BAKED):
+		library = load(BAKED)
 		return library
 	var src: Node = load("res://assets/models/chars/anims.glb").instantiate()
 	var ap: AnimationPlayer = src.find_child("AnimationPlayer", true, false)

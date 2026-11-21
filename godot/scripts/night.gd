@@ -231,6 +231,7 @@ func _process(_dt: float) -> void:
 	var cp := tgt - dir * cam_dist
 	cam.position = Vector3(cp.x, maxf(0.45, cp.y) + squeeze * 0.55, cp.z)
 	cam.look_at(tgt + dir * 12.0)
+	yard.fade_between(cam.position, me.position + Vector3(0, 1.0, 0), _dt)
 	if has_meta("overview"):
 		cam.position = Vector3(24, 46, 40)
 		cam.look_at(Vector3(24, 0, 22))

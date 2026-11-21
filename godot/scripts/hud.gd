@@ -263,28 +263,81 @@ func _zone_text(live: int) -> String:
 			return "ZONE CLOSING"
 	return "FINAL CIRCLE"
 
+## the lights-on verdict, like the web's: a dim screen, the winner up top, every seat ranked
 func show_results(rows: Array) -> void:
 	rows.sort_custom(func(a, b): return int(a["place"]) < int(b["place"]))
-	var out := []
+	if has_node("Touch"):
+		$Touch.visible = false
+	results.visible = false
+	var dim := ColorRect.new()
+	dim.color = Color(0.008, 0.01, 0.016, 0.82)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(dim)
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", UI.glass(18, 22, Color(UI.GOLD, 0.35), Color(0.035, 0.04, 0.065, 0.96)))
+	card.set_anchors_preset(Control.PRESET_CENTER)
+	card.offset_left = -300
+	card.offset_right = 300
+	card.offset_top = -230
+	card.offset_bottom = 230
+	add_child(card)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	card.add_child(v)
+	v.add_child(UI.label("THE LIGHTS ARE ON", 11, UI.GOLD, UI.mono))
+	var me_row: Dictionary = {}
+	for r in rows:
+		if r.get("name", "") == "YOU" or (Game.practice and int(r["seat"]) == 0):
+			me_row = r
+	var place := int(me_row.get("place", 0))
+	var head := "YOU WON THE NIGHT" if place == 1 else ("YOU PLACED #%d" % place if place > 0 else "NIGHT OVER")
+	v.add_child(UI.label(head, 34, UI.FG if place != 1 else UI.GOLD, UI.display))
+	v.add_child(UI.label("%d kills · %d players" % [int(me_row.get("kills", 0)), rows.size()], 12, UI.DIM, UI.mono))
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 4)
+	list.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(list)
 	for r in rows:
 		var who: String = r.get("name", "YOU" if int(r["seat"]) == 0 else "BOT %d" % int(r["seat"]))
-		out.append("#%d   %s   %d kills" % [int(r["place"]), who, int(r["kills"])])
-	results_l.text = "LIGHTS ON\n\n" + "\n".join(out)
-	results.visible = true
-	if not Game.practice and Game.room_id >= 0 and not results.has_meta("verify"):
-		results.set_meta("verify", true)
-		var vb := UI.button("VERIFY THE NIGHT", "gold", 14, _verify)
-		$Results/V.add_child(vb)
-		$Results/V.move_child(vb, 1)
+		var mine := who == "YOU"
+		var row := PanelContainer.new()
+		row.add_theme_stylebox_override("panel", UI.box(Color(1, 0.82, 0.4, 0.1) if mine else Color(1, 1, 1, 0.03), Color(UI.GOLD, 0.5) if mine else Color(0, 0, 0, 0), 8, 10))
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 14)
+		row.add_child(h)
+		var pl := int(r["place"])
+		h.add_child(UI.label("#%d" % pl, 15, UI.GOLD if pl <= 3 else UI.DIM, UI.display))
+		var n := UI.label(who, 14, UI.GOLD if mine else UI.FG, UI.semi)
+		n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(n)
+		h.add_child(UI.label("%d KILLS" % int(r["kills"]), 11, UI.DIM, UI.mono))
+		list.add_child(row)
+	var acts := HBoxContainer.new()
+	acts.add_theme_constant_override("separation", 8)
+	v.add_child(acts)
+	var home := UI.button("HOME", "ghost", 14, _on_home_pressed)
+	home.custom_minimum_size = Vector2(120, 52)
+	acts.add_child(home)
+	if not Game.practice and Game.room_id >= 0:
+		var ver := UI.button("VERIFY", "gold", 14, func(): _verify_into(v))
+		ver.custom_minimum_size = Vector2(120, 52)
+		acts.add_child(ver)
+	var again := UI.play_button("PLAY AGAIN", "practice" if Game.practice else "back to the room", _on_again_pressed)
+	again.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	again.custom_minimum_size = Vector2(0, 52)
+	acts.add_child(again)
 
-func _verify() -> void:
-	results_l.text += "\n\nChecking against the revealed seed…"
+func _verify_into(v: VBoxContainer) -> void:
+	var l := UI.label("Checking against the revealed seed…", 12, UI.DIM, UI.mono)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(l)
 	var r: Array = await Net.req("verify", [Game.room_id])
 	if not r[0]:
-		results_l.text += "\n" + str(r[1])
+		l.text = str(r[1])
 		return
 	var d: Dictionary = JSON.parse_string(r[1])
-	results_l.text += "\n%s Zone and opening circle re-derived from seed %s…  with the program's own code" % ["✓ MATCH." if d["ok"] else "✗ MISMATCH.", str(d["seed"]).substr(0, 12)]
+	l.text = "%s  zone + opening circle re-derived from seed %s… with the program's own code" % ["✓ MATCH" if d["ok"] else "✗ MISMATCH", str(d["seed"]).substr(0, 12)]
+	l.add_theme_color_override("font_color", Color("#4dff9a") if d["ok"] else UI.RED)
 
 func _on_again_pressed() -> void:
 	if Game.practice:
@@ -295,6 +348,8 @@ func _on_again_pressed() -> void:
 func _on_home_pressed() -> void:
 	if not Game.practice and Game.room_id >= 0:
 		Net.core.unwatch()
+		Net.watching = -1
+	Sfx.ambience(false)
 	get_tree().change_scene_to_file("res://scenes/home.tscn")
 
 var hurt_rect: ColorRect
