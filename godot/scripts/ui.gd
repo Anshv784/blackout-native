@@ -187,15 +187,14 @@ func play_button(text: String, sub: String, on_press: Callable) -> Button:
 	st.set_corner_radius_all(16)
 	st.border_width_bottom = 4
 	st.border_color = Color("#c9952b")
-	st.shadow_color = Color(1, 0.77, 0.24, 0.28)
-	st.shadow_size = 14
+	st.shadow_size = 0
 	st.anti_aliasing = true
 	for s in ["normal", "hover", "focus", "disabled"]:
 		b.add_theme_stylebox_override(s, st)
 	var pr := st.duplicate()
 	pr.bg_color = Color("#ffe08a")
 	b.add_theme_stylebox_override("pressed", pr)
-	b.clip_contents = true
+	b.clip_contents = false
 	var v := VBoxContainer.new()
 	v.set_anchors_preset(Control.PRESET_FULL_RECT)
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -215,6 +214,8 @@ func play_button(text: String, sub: String, on_press: Callable) -> Button:
 	var sm := ShaderMaterial.new()
 	sm.shader = load("res://scripts/shine.gdshader")
 	shine.material = sm
+	# the sweep stays inside the rounded button (the shader masks the corners)
+	shine.resized.connect(func(): sm.set_shader_parameter("size", shine.size))
 	shine.set_anchors_preset(Control.PRESET_FULL_RECT)
 	b.add_child(shine)
 	b.pressed.connect(func():

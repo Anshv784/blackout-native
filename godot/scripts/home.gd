@@ -27,10 +27,9 @@ func _ready() -> void:
 	ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(ui)
 	_shade()
-	_rail()
-	_top()
-	_left_text()
-	_right()
+	_m_top()
+	_m_nav()
+	_m_play()
 	_poll_rooms()
 	if "--online-test" in OS.get_cmdline_user_args():
 		await get_tree().create_timer(2.0).timeout
@@ -118,8 +117,17 @@ func _stage() -> void:
 	rim.omni_range = 3.5
 	add_child(rim)
 	cam = Camera3D.new()
-	cam.fov = 34
+	cam.fov = 40
 	add_child(cam)
+	# a cool rim from behind and floating dust in the lamp light, like the web's lobby
+	var back := DirectionalLight3D.new()
+	back.light_color = Color("#7f9cff")
+	back.light_energy = 0.55
+	add_child(back)
+	back.look_at_from_position(stand - view_dir * 3 + Vector3(0, 3, 0), stand + Vector3(0, 1, 0))
+	_dust()
+	e.ambient_light_energy = 0.75
+	e.fog_density = 0.045
 
 func _process(dt: float) -> void:
 	if op:
@@ -128,8 +136,8 @@ func _process(dt: float) -> void:
 		drift += dt * 0.12
 		# the operator sits left of centre: aim the camera a little to their left
 		var side := Vector3(-view_dir.z, 0, view_dir.x)
-		cam.position = stand + view_dir * 4.2 + Vector3(0, 1.5, 0) + side * (sin(drift) * 0.25)
-		cam.look_at(stand + Vector3(0, 1.0, 0) - side * 0.95)
+		cam.position = stand + view_dir * 4.7 + Vector3(0, 1.7, 0) + side * (0.5 + sin(drift) * 0.2)
+		cam.look_at(stand + Vector3(0, 1.05, 0) - side * 0.9)
 
 func _shade() -> void:
 	# dark on the right (behind the buttons) and along the bottom, like the web's lobby
@@ -359,7 +367,7 @@ func _poll_rooms() -> void:
 				players += Rooms.humans_live(room, sl[1])
 			open_l.text = str(open)
 			live_l.text = str(live)
-			kicker_l.text = "●  THE WARDEN IS WATCHING · " + ("%d %s in the dark" % [live, "night" if live == 1 else "nights"] if live > 0 else ("%d open %s" % [open, "room" if open == 1 else "rooms"] if open > 0 else "every room is free"))
+			kicker_l.text = "DEVNET · " + ("%d %s in the dark" % [live, "night" if live == 1 else "nights"] if live > 0 else ("%d open %s" % [open, "room" if open == 1 else "rooms"] if open > 0 else "every room is free"))
 		else:
 			open_l.text = "—"
 			live_l.text = "offline"
@@ -454,3 +462,350 @@ func _pick_row(row: HBoxContainer, labels: Array, cur: int, on: Callable) -> voi
 ## test switches arrive as user args on desktop, or as launch arguments on Android
 static func _args() -> PackedStringArray:
 	return OS.get_cmdline_user_args() + OS.get_cmdline_args()
+
+# ================================================================ mobile layout (PUBG-style)
+
+const MODES := [
+	["quick", "QUICK PLAY", "Joins the busiest open room · bots fill the seats", "play"],
+	["practice", "PRACTICE", "You vs 5 bots · offline · the real rules", "target"],
+	["create", "CREATE ROOM", "A public room you host", "room"],
+	["friends", "PLAY WITH FRIENDS", "A private room with a 6-digit code", "friends"],
+	["code", "JOIN WITH CODE", "Got a code from a friend? Enter it", "lock"],
+	["staked", "STAKED NIGHT", "0.01–0.05 SOL tables · devnet SOL", "stake"],
+]
+var mode := "quick"
+var mode_title: Label
+var mode_sub: Label
+var mode_icon: TextureRect
+var start_b: Button
+const M := 24.0 # safe margin from the screen edges
+
+func _m_top() -> void:
+	# player card, top-left
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", UI.glass(16, 10, UI.LINE, Color(0.03, 0.035, 0.055, 0.82)))
+	card.position = Vector2(M, 16)
+	ui.add_child(card)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 12)
+	card.add_child(h)
+	var badge := Control.new()
+	badge.custom_minimum_size = Vector2(46, 46)
+	badge.draw.connect(func():
+		badge.draw_circle(Vector2(23, 23), 22, Color("#141826"))
+		badge.draw_arc(Vector2(23, 23), 22, 0, TAU, 40, UI.GOLD, 2.0, true)
+		badge.draw_arc(Vector2(23, 23), 9, 0, TAU, 32, UI.GOLD, 3.5, true)
+		badge.draw_circle(Vector2(23, 23), 3.6, Color("#fff1c9")))
+	h.add_child(badge)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 0)
+	v.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(v)
+	var nm := Button.new()
+	nm.text = Game.callsign + "  ✎"
+	nm.flat = true
+	nm.focus_mode = Control.FOCUS_NONE
+	nm.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	nm.add_theme_font_override("font", UI.display)
+	nm.add_theme_font_size_override("font_size", 20)
+	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		nm.add_theme_color_override(c, UI.FG)
+	nm.pressed.connect(_rename.bind(nm))
+	v.add_child(nm)
+	kicker_l = UI.label("DEVNET · every room is free", 12, UI.DIM, UI.mono)
+	v.add_child(kicker_l)
+	# wordmark, top-centre, small
+	var wm := UI.wordmark(30)
+	wm.anchor_left = 0.5
+	wm.anchor_right = 0.5
+	wm.offset_left = -95
+	wm.offset_top = 18
+	ui.add_child(wm)
+	# chips, top-right
+	var top := HBoxContainer.new()
+	top.anchor_left = 1.0
+	top.anchor_right = 1.0
+	top.offset_left = -600
+	top.offset_right = -M
+	top.offset_top = 18
+	top.offset_bottom = 62
+	top.alignment = BoxContainer.ALIGNMENT_END
+	top.add_theme_constant_override("separation", 10)
+	ui.add_child(top)
+	var wallet := _top_chip("wallet", "  CONNECT WALLET" if Wallet.address == "" else "  " + Wallet.address.substr(0, 4) + "…" + Wallet.address.substr(Wallet.address.length() - 4), UI.GOLD, Color(UI.GOLD, 0.55), func(): Wallet.connect_wallet(ui))
+	top.add_child(wallet)
+	Wallet.changed.connect(func(addr): wallet.text = ("  " + addr.substr(0, 4) + "…" + addr.substr(addr.length() - 4)) if addr != "" else "  CONNECT WALLET")
+	top.add_child(_top_chip("sound", "", UI.FG, UI.LINE, func():
+		Sfx.volume = 0.0 if Sfx.volume > 0 else 0.8
+		Sfx.ambience(Sfx.volume > 0)))
+	top.add_child(_top_chip("settings", "", UI.FG, UI.LINE, func(): Curtain.go("res://scenes/settings.tscn")))
+
+func _top_chip(icon_name: String, text: String, color: Color, border: Color, on: Callable) -> Button:
+	var b := UI.chip(icon_name, text, color, border, on)
+	b.custom_minimum_size = Vector2(46 if text == "" else 0, 44)
+	b.add_theme_font_size_override("font_size", 14)
+	b.add_theme_constant_override("icon_max_width", 20)
+	return b
+
+func _m_nav() -> void:
+	var row := HBoxContainer.new()
+	row.anchor_top = 1.0
+	row.anchor_bottom = 1.0
+	row.offset_left = M
+	row.offset_top = -96
+	row.offset_bottom = -M
+	row.add_theme_constant_override("separation", 10)
+	ui.add_child(row)
+	for it in [["operator", "OPERATOR", "res://scenes/operators.tscn"], ["board", "BOARD", "res://scenes/board.tscn"], ["quests", "QUESTS", "https://playblackout.fun/#/claim"], ["how", "HOW", "res://scenes/how.tscn"], ["story", "STORY", "res://scenes/story.tscn"]]:
+		var target: String = it[2]
+		var b := Button.new()
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(82, 72)
+		for st in ["normal", "hover", "focus"]:
+			b.add_theme_stylebox_override(st, UI.glass(14, 6, UI.LINE, Color(0.03, 0.035, 0.055, 0.82)))
+		b.add_theme_stylebox_override("pressed", UI.glass(14, 6, UI.GOLD, Color(0.08, 0.09, 0.13, 0.95)))
+		var v := VBoxContainer.new()
+		v.set_anchors_preset(Control.PRESET_FULL_RECT)
+		v.alignment = BoxContainer.ALIGNMENT_CENTER
+		v.add_theme_constant_override("separation", 5)
+		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(v)
+		var ic := UI.icon(it[0], 26, UI.FG)
+		ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		v.add_child(ic)
+		var l := UI.label(it[1], 11, UI.DIM, UI.mono)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(l)
+		b.pressed.connect(func():
+			if Settings.haptics: Input.vibrate_handheld(8)
+			if target.begins_with("http"): OS.shell_open(target)
+			else: Curtain.go(target))
+		UI.pressable(b)
+		row.add_child(b)
+
+func _m_play() -> void:
+	var col := VBoxContainer.new()
+	col.anchor_left = 1.0
+	col.anchor_right = 1.0
+	col.anchor_top = 1.0
+	col.anchor_bottom = 1.0
+	col.offset_left = -400
+	col.offset_right = -M
+	col.offset_top = -300
+	col.offset_bottom = -M
+	col.alignment = BoxContainer.ALIGNMENT_END
+	col.add_theme_constant_override("separation", 10)
+	ui.add_child(col)
+	# live counts
+	var pills := HBoxContainer.new()
+	pills.add_theme_constant_override("separation", 10)
+	col.add_child(pills)
+	open_l = _m_stat(pills, "OPEN ROOMS")
+	live_l = _m_stat(pills, "NIGHTS LIVE")
+	# the mode card: what START will do; tap to change
+	var card := Button.new()
+	card.focus_mode = Control.FOCUS_NONE
+	card.custom_minimum_size = Vector2(0, 74)
+	for st in ["normal", "hover", "focus"]:
+		card.add_theme_stylebox_override(st, UI.glass(16, 14, Color(1, 1, 1, 0.12), Color(0.03, 0.035, 0.055, 0.88)))
+	card.add_theme_stylebox_override("pressed", UI.glass(16, 14, UI.GOLD, Color(0.08, 0.09, 0.13, 0.95)))
+	var h := HBoxContainer.new()
+	h.set_anchors_preset(Control.PRESET_FULL_RECT)
+	h.offset_left = 16
+	h.offset_right = -16
+	h.add_theme_constant_override("separation", 14)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(h)
+	mode_icon = UI.icon("play", 30, UI.GOLD)
+	mode_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(mode_icon)
+	var mv := VBoxContainer.new()
+	mv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	mv.add_theme_constant_override("separation", 0)
+	h.add_child(mv)
+	mv.add_child(UI.label("MODE", 10, UI.DIM, UI.mono))
+	mode_title = UI.label("QUICK PLAY", 20, UI.FG, UI.display)
+	mv.add_child(mode_title)
+	mode_sub = UI.label("", 11, UI.DIM)
+	mode_sub.clip_text = true
+	mode_sub.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	mv.add_child(mode_sub)
+	mv.clip_contents = true
+	var chev := UI.label("CHANGE ›", 12, UI.GOLD, UI.mono)
+	chev.custom_minimum_size = Vector2(78, 0)
+	chev.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	chev.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(chev)
+	card.pressed.connect(_mode_sheet)
+	UI.pressable(card)
+	col.add_child(card)
+	start_b = UI.play_button("START", "", _start)
+	start_b.custom_minimum_size = Vector2(0, 96)
+	(start_b.get_child(0).get_child(0) as Label).add_theme_font_size_override("font_size", 36)
+	col.add_child(start_b)
+	status_l = UI.label("", 12, UI.DIM, UI.mono)
+	status_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	col.add_child(status_l)
+	_set_mode(mode)
+
+func _m_stat(row: HBoxContainer, title: String) -> Label:
+	var p := PanelContainer.new()
+	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	p.add_theme_stylebox_override("panel", UI.glass(12, 12, UI.LINE, Color(0.03, 0.035, 0.055, 0.78)))
+	var h := HBoxContainer.new()
+	p.add_child(h)
+	var t := UI.label(title, 11, UI.DIM, UI.mono)
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(t)
+	var v := UI.label("…", 18, UI.FG, UI.display)
+	h.add_child(v)
+	row.add_child(p)
+	return v
+
+func _set_mode(m: String) -> void:
+	mode = m
+	for it in MODES:
+		if it[0] == m:
+			mode_title.text = it[1]
+			mode_sub.text = it[2]
+			mode_icon.texture = load("res://assets/icons/%s.svg" % it[3])
+	var sub := start_b.get_child(0).get_child(1) as Label
+	sub.text = {"quick": "drop into a night", "practice": "offline vs bots", "create": "open your room", "friends": "get a code to share", "code": "enter the code", "staked": "pick a table"}[m]
+
+func _start() -> void:
+	match mode:
+		"quick": _play_now()
+		"practice": _practice()
+		"create": _create(false)
+		"friends": _create(true)
+		"staked": _staked()
+		"code": _code_sheet()
+
+## the mode list, as a sheet sliding over the lobby
+func _mode_sheet() -> void:
+	var dim := ColorRect.new()
+	dim.color = Color(0.01, 0.012, 0.02, 0.8)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ui.add_child(dim)
+	var sheet := PanelContainer.new()
+	sheet.add_theme_stylebox_override("panel", UI.glass(20, 18, Color(1, 1, 1, 0.12), Color(0.035, 0.04, 0.065, 0.98)))
+	sheet.anchor_left = 1.0
+	sheet.anchor_right = 1.0
+	sheet.anchor_bottom = 1.0
+	sheet.offset_left = -560
+	sheet.offset_right = -M
+	sheet.offset_top = M
+	sheet.offset_bottom = -M
+	ui.add_child(sheet)
+	var close := func():
+		dim.queue_free()
+		sheet.queue_free()
+	dim.gui_input.connect(func(e):
+		if (e is InputEventScreenTouch or e is InputEventMouseButton) and not e.pressed: close.call())
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	sheet.add_child(v)
+	v.add_child(UI.label("CHOOSE A MODE", 13, UI.GOLD, UI.mono))
+	for it in MODES:
+		var b := Button.new()
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(0, 66)
+		b.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		var sel: bool = it[0] == mode
+		for st in ["normal", "hover", "focus"]:
+			b.add_theme_stylebox_override(st, UI.glass(14, 10, UI.GOLD if sel else UI.LINE, Color(1, 0.82, 0.4, 0.08) if sel else Color(1, 1, 1, 0.03)))
+		b.add_theme_stylebox_override("pressed", UI.glass(14, 10, UI.GOLD, Color(1, 0.82, 0.4, 0.14)))
+		var h := HBoxContainer.new()
+		h.set_anchors_preset(Control.PRESET_FULL_RECT)
+		h.offset_left = 16
+		h.offset_right = -16
+		h.add_theme_constant_override("separation", 14)
+		h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(h)
+		var ic := UI.icon(it[3], 26, UI.GOLD if sel else UI.FG)
+		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(ic)
+		var tv := VBoxContainer.new()
+		tv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		tv.add_theme_constant_override("separation", 0)
+		h.add_child(tv)
+		tv.add_child(UI.label(it[1], 17, UI.GOLD if sel else UI.FG, UI.display))
+		tv.add_child(UI.label(it[2], 12, UI.DIM))
+		var id: String = it[0]
+		b.pressed.connect(func():
+			if Settings.haptics: Input.vibrate_handheld(8)
+			_set_mode(id)
+			close.call())
+		UI.pressable(b)
+		v.add_child(b)
+
+## join with a code: a big number field and JOIN
+func _code_sheet() -> void:
+	var dim := ColorRect.new()
+	dim.color = Color(0.01, 0.012, 0.02, 0.8)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ui.add_child(dim)
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", UI.glass(20, 22, Color(UI.GOLD, 0.35), Color(0.035, 0.04, 0.065, 0.98)))
+	p.set_anchors_preset(Control.PRESET_CENTER)
+	p.offset_left = -260
+	p.offset_right = 260
+	p.offset_top = -120
+	p.offset_bottom = 80
+	ui.add_child(p)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	p.add_child(v)
+	v.add_child(UI.label("JOIN WITH CODE", 13, UI.GOLD, UI.mono))
+	code_edit = LineEdit.new()
+	code_edit.placeholder_text = "123456"
+	code_edit.max_length = 7
+	code_edit.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	code_edit.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER
+	code_edit.custom_minimum_size = Vector2(0, 64)
+	code_edit.add_theme_font_override("font", UI.display)
+	code_edit.add_theme_font_size_override("font_size", 34)
+	v.add_child(code_edit)
+	code_edit.grab_focus()
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	v.add_child(row)
+	var cancel := UI.button("CANCEL", "ghost", 15, func(): dim.queue_free(); p.queue_free())
+	cancel.custom_minimum_size = Vector2(130, 56)
+	row.add_child(cancel)
+	var join := UI.play_button("JOIN", "", func():
+		dim.queue_free()
+		p.queue_free()
+		_join_code())
+	join.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	join.custom_minimum_size = Vector2(0, 56)
+	row.add_child(join)
+
+func _dust() -> void:
+	var p := GPUParticles3D.new()
+	p.amount = 36
+	p.lifetime = 9.0
+	p.preprocess = 9.0
+	var m := ParticleProcessMaterial.new()
+	m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	m.emission_box_extents = Vector3(2.2, 1.2, 2.2)
+	m.gravity = Vector3(0, -0.02, 0)
+	m.initial_velocity_min = 0.02
+	m.initial_velocity_max = 0.08
+	m.direction = Vector3(0.3, 0.2, 0.1)
+	m.spread = 180
+	m.scale_min = 0.5
+	m.scale_max = 1.2
+	p.process_material = m
+	var q := QuadMesh.new()
+	q.size = Vector2(0.012, 0.012)
+	var qm := StandardMaterial3D.new()
+	qm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	qm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	qm.albedo_color = Color(1, 0.9, 0.7, 0.35)
+	qm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	q.material = qm
+	p.draw_pass_1 = q
+	p.position = stand + Vector3(0, 1.8, 0)
+	add_child(p)
