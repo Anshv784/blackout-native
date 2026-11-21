@@ -31,6 +31,7 @@ var logo: Control
 var held := []
 var started := false
 var bgv: VideoStreamPlayer
+var glow: Control
 var pct: Label
 var tip_t := 0.0
 
@@ -42,7 +43,16 @@ func _ready() -> void:
 	bg.color = Color("#020203")
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
-	# the web's cinematic, dark, behind the logo (fades in so the first frame matches the splash)
+	# a still from the web's cinematic from the very first frame (the launch splash has it too)
+	var photo := TextureRect.new()
+	photo.texture = load("res://assets/loading_bg.jpg")
+	photo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	photo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	photo.set_anchors_preset(Control.PRESET_FULL_RECT)
+	photo.modulate = Color(0.42, 0.42, 0.46)
+	photo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(photo)
+	# then the cinematic itself, fading in over the still
 	if not "--splash-shot" in OS.get_cmdline_user_args():
 		bgv = VideoStreamPlayer.new()
 		bgv.stream = load("res://assets/video/lobby_loop.ogv")
@@ -50,10 +60,12 @@ func _ready() -> void:
 		bgv.loop = true
 		bgv.set_anchors_preset(Control.PRESET_FULL_RECT)
 		bgv.modulate = Color(0.42, 0.42, 0.46, 0.0)
+		bgv.stretch_mode = 2 if false else bgv.stretch_mode
 		bgv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(bgv)
 		bgv.play()
 		create_tween().tween_property(bgv, "modulate:a", 1.0, 1.2).set_delay(0.25)
+	if true:
 		var vig := TextureRect.new()
 		var g := Gradient.new()
 		g.colors = PackedColorArray([Color(0.008, 0.008, 0.012, 0.0), Color(0.008, 0.008, 0.012, 0.92)])
@@ -76,12 +88,19 @@ func _ready() -> void:
 	col.add_theme_constant_override("separation", 14)
 	center.add_child(col)
 	logo = Control.new()
-	logo.custom_minimum_size = Vector2(260, 130)
+	logo.custom_minimum_size = Vector2(0, 0)
 	logo.draw.connect(_draw_logo)
-	col.add_child(logo)
-	var word := UI.wordmark(52)
+	var word := UI.wordmark(76)
 	word.alignment = BoxContainer.ALIGNMENT_CENTER
 	col.add_child(word)
+	# the glow lives behind the lens-O of the wordmark
+	glow = Control.new()
+	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	glow.draw.connect(_draw_glow)
+	word.get_child(1).add_child(glow)
+	var tag := UI.label("NOBODY CAN SEE YOU", 13, UI.GOLD, UI.mono)
+	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(tag)
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(0, 26)
 	col.add_child(gap)
@@ -131,7 +150,7 @@ func _start_loading() -> void:
 
 func _process(dt: float) -> void:
 	phase += dt
-	logo.queue_redraw()
+	if glow: glow.queue_redraw()
 	if pct:
 		pct.text = "%d%%" % int(bar.value)
 	tip_t += dt
@@ -179,3 +198,15 @@ func _draw_logo() -> void:
 	logo.draw_colored_polygon(beam, Color(1, 0.82, 0.4, 0.18 * flick))
 	logo.draw_arc(c, r, 0, TAU, 72, UI.GOLD, 16.0, true)
 	logo.draw_circle(c, r * 0.42, Color(1, 0.93, 0.78, flick))
+
+## a warm halo behind the lens, flickering on like a torch then breathing
+func _draw_glow() -> void:
+	var flick := 1.0
+	if phase < 0.9:
+		flick = 0.35 if (phase > 0.18 and phase < 0.26) or (phase > 0.42 and phase < 0.47) else 1.0
+	else:
+		flick = 0.85 + 0.15 * sin(phase * 3.0)
+	var c := Vector2(76 * 0.41, 76 * 0.62)
+	for i in 18:
+		var r := 20.0 + i * 3.6
+		glow.draw_circle(c, r, Color(1, 0.82, 0.4, 0.018 * flick))

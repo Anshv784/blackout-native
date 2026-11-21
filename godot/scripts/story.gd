@@ -58,52 +58,102 @@ func _ready() -> void:
 	Sfx.ambience(true)
 	video.play()
 
+var name_box: VBoxContainer
+var name_l: Label
+var name_sub: Label
+var shown_name := ""
+var end_box: VBoxContainer
+
 func _ui() -> void:
-	var shade := ColorRect.new()
-	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
-	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	shade.color = Color(0, 0, 0, 0)
-	add_child(shade)
+	# film letterbox, 9% of the height top and bottom (the web's .letterbox)
+	for top in [true, false]:
+		var bar := ColorRect.new()
+		bar.color = Color.BLACK
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bar.anchor_right = 1.0
+		if top:
+			bar.anchor_bottom = 0.09
+		else:
+			bar.anchor_top = 0.91
+			bar.anchor_bottom = 1.0
+		add_child(bar)
+	# subtitles above the bottom bar
 	sub_l = UI.label("", 22, Color("#eef1f6"), UI.body)
-	sub_l.anchor_top = 1.0
-	sub_l.anchor_bottom = 1.0
+	sub_l.anchor_top = 0.72
+	sub_l.anchor_bottom = 0.89
 	sub_l.anchor_right = 1.0
-	sub_l.offset_top = -104
-	sub_l.offset_bottom = -34
-	sub_l.offset_left = 140
-	sub_l.offset_right = -140
+	sub_l.offset_left = 160
+	sub_l.offset_right = -160
 	sub_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub_l.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	sub_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sub_l.add_theme_color_override("font_shadow_color", Color.BLACK)
-	sub_l.add_theme_constant_override("shadow_offset_y", 2)
-	sub_l.add_theme_constant_override("shadow_outline_size", 6)
+	sub_l.add_theme_constant_override("shadow_outline_size", 8)
 	add_child(sub_l)
+	# title cards ("slam"): huge, a quarter of the way down
 	var box := VBoxContainer.new()
-	box.set_anchors_preset(Control.PRESET_CENTER)
-	box.offset_left = -360
-	box.offset_right = 360
-	box.offset_top = -70
-	box.offset_bottom = 70
+	box.anchor_right = 1.0
+	box.anchor_top = 0.2
+	box.anchor_bottom = 0.5
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", 6)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(box)
-	card_l = UI.label("", 64, UI.FG, UI.display)
+	card_l = UI.label("", 72, UI.FG, UI.display)
 	card_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	card_l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
-	card_l.add_theme_constant_override("shadow_outline_size", 10)
+	card_l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
+	card_l.add_theme_constant_override("shadow_outline_size", 16)
 	box.add_child(card_l)
-	card_sub = UI.label("", 16, UI.GOLD, UI.mono)
+	card_sub = UI.label("", 15, UI.GOLD, UI.mono)
 	card_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(card_sub)
-	title = UI.label("", 0)
-	add_child(title)
-	var end_mark := UI.wordmark(84)
-	end_mark.set_anchors_preset(Control.PRESET_CENTER)
-	end_mark.offset_left = -260
-	end_mark.offset_top = -50
-	end_mark.modulate.a = 0
-	end_mark.name = "EndMark"
-	add_child(end_mark)
+	# a character's name: top-left, gold rule on the left, slides in
+	name_box = VBoxContainer.new()
+	name_box.position = Vector2(get_viewport_rect().size.x * 0.06, get_viewport_rect().size.y * 0.12 + 22)
+	name_box.add_theme_constant_override("separation", 4)
+	name_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	name_box.modulate.a = 0
+	add_child(name_box)
+	var rule := HBoxContainer.new()
+	rule.add_theme_constant_override("separation", 12)
+	name_box.add_child(rule)
+	var gold := ColorRect.new()
+	gold.color = UI.GOLD
+	gold.custom_minimum_size = Vector2(2, 0)
+	rule.add_child(gold)
+	var nv := VBoxContainer.new()
+	nv.add_theme_constant_override("separation", 4)
+	rule.add_child(nv)
+	name_l = UI.label("", 40, UI.FG, UI.display)
+	name_l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
+	name_l.add_theme_constant_override("shadow_outline_size", 10)
+	nv.add_child(name_l)
+	name_sub = UI.label("", 12, UI.GOLD, UI.mono)
+	nv.add_child(name_sub)
+	# the end: wordmark, line, facts
+	end_box = VBoxContainer.new()
+	end_box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	end_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	end_box.add_theme_constant_override("separation", 10)
+	end_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	end_box.modulate.a = 0
+	add_child(end_box)
+	var wm := UI.wordmark(84)
+	wm.alignment = BoxContainer.ALIGNMENT_CENTER
+	end_box.add_child(wm)
+	var line := UI.label("The battle royale nobody can see. Not even the chain.", 18, Color("#c9d0e0"), UI.body)
+	line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	end_box.add_child(line)
+	var facts := HBoxContainer.new()
+	facts.alignment = BoxContainer.ALIGNMENT_CENTER
+	facts.add_theme_constant_override("separation", 28)
+	end_box.add_child(facts)
+	for f in [["8", "players"], ["2", "maps"], ["8", "guns"], ["0", "servers"]]:
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 6)
+		h.add_child(UI.label(f[0], 20, UI.GOLD, UI.display))
+		h.add_child(_vc(UI.label(f[1], 13, UI.DIM, UI.mono)))
+		facts.add_child(h)
 	var skip := UI.chip("", "SKIP  ›", UI.FG, UI.LINE, _finish)
 	skip.add_theme_font_size_override("font_size", 15)
 	skip.custom_minimum_size = Vector2(110, 44)
@@ -111,8 +161,12 @@ func _ui() -> void:
 	skip.anchor_right = 1.0
 	skip.offset_left = -134
 	skip.offset_right = -24
-	skip.offset_top = 18
+	skip.offset_top = 14
 	add_child(skip)
+
+func _vc(c: Control) -> Control:
+	c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return c
 
 func _process(_dt: float) -> void:
 	if done:
@@ -120,10 +174,13 @@ func _process(_dt: float) -> void:
 	var t := video.stream_position
 	var say := ""
 	var card := ["", ""]
+	var who := ["", ""]
 	for L in LINES:
 		if t >= L[0] and t < L[1]:
 			if L[2] == "say":
 				say = L[3]
+			elif L[2] == "name":
+				who = [L[3], L[4]]
 			else:
 				card = [L[3], L[4]]
 		if L[2] == "say" and t >= L[0] and t < L[1] and not shown.has(L[5]):
@@ -132,8 +189,21 @@ func _process(_dt: float) -> void:
 			voice.play()
 	sub_l.text = say
 	card_l.text = card[0]
-	card_sub.text = card[1]
-	$EndMark.modulate.a = clampf((t - 64.5) / 2.0, 0.0, 1.0)
+	card_sub.text = "  ".join(Array(card[1].split(""))) if card[1] != "" else ""
+	if who[0] != shown_name:
+		shown_name = who[0]
+		if who[0] != "":
+			name_l.text = who[0]
+			name_sub.text = who[1].to_upper()
+			name_box.modulate.a = 0
+			var x0 := get_viewport_rect().size.x * 0.06
+			name_box.position.x = x0 - 14
+			var tw := create_tween().set_parallel()
+			tw.tween_property(name_box, "modulate:a", 1.0, 0.5).set_trans(Tween.TRANS_BACK)
+			tw.tween_property(name_box, "position:x", x0, 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		else:
+			create_tween().tween_property(name_box, "modulate:a", 0.0, 0.25)
+	end_box.modulate.a = clampf((t - 64.5) / 1.6, 0.0, 1.0)
 	if t >= END:
 		_finish()
 
