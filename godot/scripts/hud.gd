@@ -44,6 +44,20 @@ func show_results(rows: Array) -> void:
 		out.append("#%d   %s   %d kills" % [int(r["place"]), who, int(r["kills"])])
 	results_l.text = "LIGHTS ON\n\n" + "\n".join(out)
 	results.visible = true
+	if not Game.practice and Game.room_id >= 0 and not results.has_meta("verify"):
+		results.set_meta("verify", true)
+		var vb := UI.button("VERIFY THE NIGHT", "gold", 14, _verify)
+		$Results/V.add_child(vb)
+		$Results/V.move_child(vb, 1)
+
+func _verify() -> void:
+	results_l.text += "\n\nChecking against the revealed seed…"
+	var r: Array = await Net.req("verify", [Game.room_id])
+	if not r[0]:
+		results_l.text += "\n" + str(r[1])
+		return
+	var d: Dictionary = JSON.parse_string(r[1])
+	results_l.text += "\n%s Zone and opening circle re-derived from seed %s…  with the program's own code" % ["✓ MATCH." if d["ok"] else "✗ MISMATCH.", str(d["seed"]).substr(0, 12)]
 
 func _on_again_pressed() -> void:
 	if Game.practice:

@@ -282,6 +282,30 @@ impl NetCore {
                     Ok(Data::Text(format!("{{\"match\":{m},\"tx\":\"{b64}\",\"lamports\":{lamports}}}")))
                 })
             }
+            // lights-on check: once a night is revealed its World is public. Re-run the program's
+            // own seeding (blackout-core) from the revealed VRF seed and compare the zone schedule
+            // and the opening circle with what the chain stored.
+            "verify" => {
+                let room = args.get(0).map(|v| v.to::<i64>()).unwrap_or(0) as u64;
+                self.spawn(move |s| {
+                    let (tee, _) = s.tee()?;
+                    let r = tee.account(&ix::room_pda(room))?.and_then(|d| accounts::room(&d)).ok_or("room not found")?;
+                    let w = tee.account(&ix::world_pda(room))?.and_then(|d| accounts::world(&d)).ok_or("the night isn't revealed yet")?;
+                    if w.seeded == 0 {
+                        return Err("this night has no seed yet".into());
+                    }
+                    let mut r2 = r;
+                    let mut w2: blackout_core::state::World = bytemuck::Zeroable::zeroed();
+                    blackout_core::sim::seed_match(&mut r2, &mut w2, w.seed);
+                    let zones_ok = (0..4).all(|i| {
+                        let (a, b) = (w.zone[i], w2.zone[i]);
+                        a.start == b.start && a.end == b.end && a.x == b.x && a.y == b.y && a.r == b.r && a.dmg == b.dmg
+                    });
+                    let start_ok = w.start_x == w2.start_x && w.start_y == w2.start_y && w.start_r == w2.start_r;
+                    let seed: String = w.seed.iter().map(|b| format!("{b:02x}")).collect();
+                    Ok(Data::Text(format!("{{\"ok\":{},\"zones\":{zones_ok},\"start\":{start_ok},\"seed\":\"{seed}\"}}", zones_ok && start_ok)))
+                })
+            }
             // a transaction the wallet signed (base64): send it to Solana and wait for it
             "send_base" => {
                 let b64 = args.get(0).map(|v| v.to::<GString>().to_string()).unwrap_or_default();
