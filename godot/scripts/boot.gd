@@ -149,6 +149,10 @@ func _ready() -> void:
 	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	add_child(ver)
 	if "--splash-shot" in OS.get_cmdline_user_args():
+		# the splash is also the curtain between scenes, so it carries only the art and the logo
+		# (no bar or "0%" left behind after loading)
+		for n in [tiprow, what, pct, spinner, track]:
+			n.visible = false
 		await get_tree().process_frame
 		await get_tree().process_frame
 		await get_tree().process_frame
