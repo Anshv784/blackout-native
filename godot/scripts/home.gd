@@ -27,9 +27,10 @@ func _ready() -> void:
 	ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(ui)
 	_shade()
-	_m_top()
-	_m_nav()
-	_m_play()
+	_l_top()
+	_l_left()
+	_l_right()
+	_l_strip()
 	_poll_rooms()
 	if "--online-test" in OS.get_cmdline_user_args():
 		await get_tree().create_timer(2.0).timeout
@@ -100,7 +101,8 @@ func _stage() -> void:
 	add_child(op)
 	op.setup(Game.operator)
 	op.set_gun(3)
-	op.rotation.y = PI + 0.4
+	op.rotation.y = PI + 0.55
+	_pedestal()
 	# a soft shadow under the feet so the operator stands on the scene, not floats over it
 	var sh := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
@@ -135,9 +137,9 @@ func _process(dt: float) -> void:
 	if cam:
 		drift += dt * 0.12
 		# the operator sits left of centre: aim the camera a little to their left
-		# operator a little left of centre, the camera breathing slowly
-		cam.position = Vector3(1.15 + sin(drift) * 0.12, 1.45, 4.6)
-		cam.look_at(Vector3(1.15, 1.0, 0))
+		# the operator in the centre gap between the two columns, the camera breathing slowly
+		cam.position = Vector3(sin(drift) * 0.1, 1.55, 5.4)
+		cam.look_at(Vector3(0, 1.05, 0))
 
 func _shade() -> void:
 	# dark on the right (behind the buttons) and along the bottom, like the web's lobby
@@ -367,6 +369,7 @@ func _poll_rooms() -> void:
 				players += Rooms.humans_live(room, sl[1])
 			open_l.text = str(open)
 			live_l.text = str(live)
+			show_rooms(r[1], sl[1])
 			kicker_l.text = "DEVNET · " + ("%d %s in the dark" % [live, "night" if live == 1 else "nights"] if live > 0 else ("%d open %s" % [open, "room" if open == 1 else "rooms"] if open > 0 else "every room is free"))
 		else:
 			open_l.text = "—"
@@ -809,3 +812,325 @@ func _dust() -> void:
 	p.draw_pass_1 = q
 	p.position = stand + Vector3(0, 1.8, 0)
 	add_child(p)
+
+# ================================================================ lobby v3: the web's content, one-thumb reach
+
+func _pedestal() -> void:
+	var plate := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.7
+	cyl.bottom_radius = 0.78
+	cyl.height = 0.1
+	plate.mesh = cyl
+	var pm := StandardMaterial3D.new()
+	pm.albedo_color = Color("#11141c")
+	pm.metallic = 0.7
+	pm.roughness = 0.3
+	plate.material_override = pm
+	plate.position.y = -0.05
+	add_child(plate)
+	var ring := MeshInstance3D.new()
+	var t := TorusMesh.new()
+	t.inner_radius = 0.7
+	t.outer_radius = 0.75
+	t.rings = 48
+	ring.mesh = t
+	ring.scale = Vector3(1, 0.2, 1)
+	var rm := StandardMaterial3D.new()
+	rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	rm.albedo_color = Color(1, 0.82, 0.4, 0.95)
+	ring.material_override = rm
+	ring.position.y = 0.0
+	add_child(ring)
+	# the spotlight's visible cone from above (the web's hero stage)
+	var cone := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.05
+	cm.bottom_radius = 1.25
+	cm.height = 4.2
+	cm.cap_top = false
+	cm.cap_bottom = false
+	cone.mesh = cm
+	var sm := ShaderMaterial.new()
+	sm.shader = load("res://scripts/beam.gdshader")
+	cone.material_override = sm
+	cone.position.y = 2.1
+	cone.rotation_degrees = Vector3(180, 0, 0)
+	add_child(cone)
+	var top := SpotLight3D.new()
+	top.position = Vector3(0, 4.4, 0.3)
+	top.rotation_degrees = Vector3(-90, 0, 0)
+	top.light_color = Color("#ffe2b0")
+	top.light_energy = 6.0
+	top.spot_angle = 18
+	top.spot_range = 6
+	add_child(top)
+
+func _glass_card(title: String) -> Array:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", UI.glass(16, 14, UI.LINE, Color(0.03, 0.035, 0.055, 0.86)))
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	p.add_child(v)
+	v.add_child(UI.label(title, 11, UI.DIM, UI.mono))
+	return [p, v]
+
+func _l_top() -> void:
+	var bar := HBoxContainer.new()
+	bar.anchor_right = 1.0
+	bar.offset_left = M
+	bar.offset_right = -M
+	bar.offset_top = 14
+	bar.offset_bottom = 62
+	bar.add_theme_constant_override("separation", 10)
+	ui.add_child(bar)
+	# player card
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", UI.glass(14, 10, UI.LINE, Color(0.03, 0.035, 0.055, 0.86)))
+	bar.add_child(card)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	card.add_child(h)
+	var badge := Control.new()
+	badge.custom_minimum_size = Vector2(34, 34)
+	badge.draw.connect(func():
+		badge.draw_arc(Vector2(17, 17), 8, 0, TAU, 32, UI.GOLD, 3.2, true)
+		badge.draw_circle(Vector2(17, 17), 3.3, Color("#fff1c9")))
+	h.add_child(badge)
+	var nm := Button.new()
+	nm.text = Game.callsign
+	nm.flat = true
+	nm.focus_mode = Control.FOCUS_NONE
+	nm.add_theme_font_override("font", UI.display)
+	nm.add_theme_font_size_override("font_size", 17)
+	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		nm.add_theme_color_override(c, UI.FG)
+	nm.pressed.connect(_rename.bind(nm))
+	h.add_child(nm)
+	# tabs (the web's top bar), all one tap away
+	var tabs := HBoxContainer.new()
+	tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tabs.alignment = BoxContainer.ALIGNMENT_CENTER
+	tabs.add_theme_constant_override("separation", 4)
+	bar.add_child(tabs)
+	for it in [["play", "PLAY", ""], ["operator", "OPERATOR", "res://scenes/operators.tscn"], ["board", "BOARD", "res://scenes/board.tscn"], ["quests", "QUESTS", "https://playblackout.fun/#/claim"], ["how", "HOW", "res://scenes/how.tscn"], ["story", "STORY", "res://scenes/story.tscn"]]:
+		var target: String = it[2]
+		var on: bool = it[0] == "play"
+		var b := Button.new()
+		b.focus_mode = Control.FOCUS_NONE
+		b.text = " " + it[1]
+		b.icon = load("res://assets/icons/%s.svg" % it[0])
+		b.add_theme_constant_override("icon_max_width", 16)
+		b.add_theme_font_override("font", UI.mono)
+		b.add_theme_font_size_override("font_size", 12)
+		var col := UI.GOLD if on else UI.DIM
+		for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color"]:
+			b.add_theme_color_override(c, col)
+		for st in ["normal", "hover", "focus"]:
+			b.add_theme_stylebox_override(st, UI.box(Color(1, 0.82, 0.4, 0.1) if on else Color(0, 0, 0, 0), Color(0, 0, 0, 0), 10, 10))
+		b.add_theme_stylebox_override("pressed", UI.box(Color(1, 1, 1, 0.08), Color(0, 0, 0, 0), 10, 10))
+		b.custom_minimum_size = Vector2(0, 44)
+		b.pressed.connect(func():
+			if target.begins_with("http"): OS.shell_open(target)
+			elif target != "": Curtain.go(target))
+		UI.pressable(b)
+		tabs.add_child(b)
+	var wallet := _top_chip("wallet", "  WALLET" if Wallet.address == "" else "  " + Wallet.address.substr(0, 4) + "…", UI.GOLD, Color(UI.GOLD, 0.55), func(): Wallet.connect_wallet(ui))
+	bar.add_child(wallet)
+	Wallet.changed.connect(func(addr): wallet.text = ("  " + addr.substr(0, 4) + "…") if addr != "" else "  WALLET")
+	bar.add_child(_top_chip("sound", "", UI.FG, UI.LINE, func():
+		Sfx.volume = 0.0 if Sfx.volume > 0 else 0.8
+		Sfx.ambience(Sfx.volume > 0)))
+	bar.add_child(_top_chip("settings", "", UI.FG, UI.LINE, func(): Curtain.go("res://scenes/settings.tscn")))
+
+var rooms_v: VBoxContainer
+var board_v: VBoxContainer
+
+func _l_left() -> void:
+	var col := VBoxContainer.new()
+	col.offset_left = M
+	col.offset_top = 76
+	col.offset_right = M + 300
+	col.anchor_bottom = 1.0
+	col.offset_bottom = -64
+	col.add_theme_constant_override("separation", 10)
+	ui.add_child(col)
+	kicker_l = UI.label("THE WARDEN IS WATCHING · every room is free", 11, UI.DIM, UI.mono)
+	col.add_child(kicker_l)
+	var rc := _glass_card("OPEN ROOMS · JOIN SOMEONE")
+	col.add_child(rc[0])
+	rooms_v = rc[1]
+	rooms_v.add_child(UI.label("Looking for rooms…", 13, UI.DIM))
+	var bc := _glass_card("TOP STAKED WINNERS")
+	col.add_child(bc[0])
+	board_v = bc[1]
+	board_v.add_child(UI.label("Loading…", 13, UI.DIM))
+	_load_board()
+
+func _load_board() -> void:
+	var r: Array = await Net.req("board", [])
+	if not is_inside_tree():
+		return
+	for c in board_v.get_children():
+		if c is Label and c.text == "Loading…":
+			c.queue_free()
+	if not r[0] or r[1].is_empty():
+		board_v.add_child(UI.label("No staked winners yet. Be the first.", 13, UI.DIM))
+		return
+	var i := 0
+	for e in r[1].slice(0, 3):
+		i += 1
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		row.add_child(UI.label(["I", "II", "III"][i - 1], 14, UI.GOLD, UI.display))
+		var n := UI.label(e["name"] if e["name"] != "" else e["key"].substr(0, 6), 14, UI.FG, UI.mono)
+		n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		n.clip_text = true
+		row.add_child(n)
+		row.add_child(UI.label("%dW · %.2f" % [e["wins"], float(e["earned"]) / 1e9], 12, UI.DIM, UI.mono))
+		board_v.add_child(row)
+	var all := UI.chip("board", " FULL LEADERBOARD ›", UI.GOLD, Color(0, 0, 0, 0), func(): Curtain.go("res://scenes/board.tscn"))
+	board_v.add_child(all)
+
+## the open-rooms card, refreshed with the room counts
+func show_rooms(rooms: Array, slot: int) -> void:
+	if rooms_v == null:
+		return
+	for c in rooms_v.get_children():
+		c.queue_free()
+	var open := rooms.filter(func(r): return int(r["status"]) == 0 and not r["unlisted"] and int(r["stake"]) == 0 and Rooms.host_here(r, slot) and Rooms.first_empty(r) >= 0)
+	if open.is_empty():
+		var l := UI.label("No one is waiting right now. Create a room: friends join with your code.", 13, UI.DIM)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		rooms_v.add_child(l)
+		return
+	for r in open.slice(0, 3):
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		var host := "Someone"
+		for st in r["seats"]:
+			if st["key"] == r["host"] and st["name"] != "":
+				host = st["name"]
+		var n := UI.label("%s's room" % host, 14, UI.FG)
+		n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		n.clip_text = true
+		row.add_child(n)
+		row.add_child(UI.label("%d/%d" % [Rooms.humans_live(r, slot), int(r["max_players"])], 12, UI.DIM, UI.mono))
+		var id := int(r["id"])
+		var j := UI.button("JOIN", "gold", 12, func():
+			if busy: return
+			busy = true
+			var res: Array = await Net.send([Rooms._join_args(id, Rooms.first_empty(r), 0)])
+			_go_room([true, id] if res[0] else [false, "Couldn't join: " + str(res[1]).substr(0, 80)]))
+		j.custom_minimum_size = Vector2(70, 38)
+		row.add_child(j)
+		rooms_v.add_child(row)
+
+func _l_right() -> void:
+	var col := VBoxContainer.new()
+	col.anchor_left = 1.0
+	col.anchor_right = 1.0
+	col.offset_left = -404
+	col.offset_right = -M
+	col.offset_top = 76
+	col.anchor_bottom = 1.0
+	col.offset_bottom = -64
+	col.alignment = BoxContainer.ALIGNMENT_END
+	col.add_theme_constant_override("separation", 10)
+	ui.add_child(col)
+	var play := UI.play_button("PLAY NOW", "opens a room · bots fill the empty seats", _play_now)
+	play.custom_minimum_size = Vector2(0, 100)
+	(play.get_child(0).get_child(0) as Label).add_theme_font_size_override("font_size", 34)
+	col.add_child(play)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	col.add_child(grid)
+	for it in [["target", "PRACTICE", "offline vs bots", _practice, false], ["room", "CREATE ROOM", "public · you host", func(): _create(false), false], ["friends", "WITH FRIENDS", "private · share a code", func(): _create(true), false], ["stake", "STAKED NIGHT", "0.01–0.05 SOL · devnet", _staked, true]]:
+		grid.add_child(_tile(it[0], it[1], it[2], it[3], it[4]))
+	var code_row := PanelContainer.new()
+	code_row.add_theme_stylebox_override("panel", UI.glass(14, 0, UI.LINE, Color(0.03, 0.035, 0.055, 0.88)))
+	col.add_child(code_row)
+	var ch := HBoxContainer.new()
+	code_row.add_child(ch)
+	var lbl := UI.label("  GOT A CODE?", 11, UI.DIM, UI.mono)
+	lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ch.add_child(lbl)
+	code_edit = LineEdit.new()
+	code_edit.placeholder_text = "123456"
+	code_edit.max_length = 7
+	code_edit.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER
+	code_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	code_edit.custom_minimum_size = Vector2(0, 50)
+	code_edit.add_theme_stylebox_override("normal", UI.box(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 12, 12))
+	code_edit.add_theme_stylebox_override("focus", UI.box(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 12, 12))
+	code_edit.add_theme_font_override("font", UI.display)
+	code_edit.add_theme_font_size_override("font_size", 20)
+	code_edit.add_theme_color_override("font_placeholder_color", Color("#3a4054"))
+	ch.add_child(code_edit)
+	var join := UI.button("JOIN ›", "gold", 14, _join_code)
+	join.custom_minimum_size = Vector2(96, 50)
+	ch.add_child(join)
+	status_l = UI.label("", 12, UI.DIM, UI.mono)
+	status_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	col.add_child(status_l)
+	open_l = Label.new()
+	live_l = Label.new()
+
+func _tile(icon_name: String, title: String, sub: String, on: Callable, gold: bool) -> Button:
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.custom_minimum_size = Vector2(0, 62)
+	for st in ["normal", "hover", "focus"]:
+		b.add_theme_stylebox_override(st, UI.glass(14, 10, Color(UI.GOLD, 0.5) if gold else UI.LINE, Color(0.03, 0.035, 0.055, 0.88)))
+	b.add_theme_stylebox_override("pressed", UI.glass(14, 10, UI.GOLD, Color(0.08, 0.09, 0.13, 0.95)))
+	var h := HBoxContainer.new()
+	h.set_anchors_preset(Control.PRESET_FULL_RECT)
+	h.offset_left = 12
+	h.offset_right = -8
+	h.add_theme_constant_override("separation", 10)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(h)
+	var c := UI.GOLD if gold else UI.FG
+	var ic := UI.icon(icon_name, 24, c)
+	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(ic)
+	var v := VBoxContainer.new()
+	v.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	v.add_theme_constant_override("separation", 0)
+	h.add_child(v)
+	v.add_child(UI.label(title, 14, c, UI.display))
+	v.add_child(UI.label(sub, 10, UI.DIM, UI.mono))
+	b.pressed.connect(func():
+		if Settings.haptics: Input.vibrate_handheld(8)
+		on.call())
+	UI.pressable(b)
+	return b
+
+## the web's feature strip along the bottom
+func _l_strip() -> void:
+	var strip := HBoxContainer.new()
+	strip.anchor_top = 1.0
+	strip.anchor_bottom = 1.0
+	strip.anchor_right = 1.0
+	strip.offset_left = M
+	strip.offset_right = -M
+	strip.offset_top = -52
+	strip.offset_bottom = -12
+	strip.add_theme_constant_override("separation", 10)
+	ui.add_child(strip)
+	for f in [["lock", "Sealed positions", "only your view leaves the TEE"], ["play", "20 ticks a second", "on-chain, no game server"], ["target", "VRF loot & zone", "nobody can rig the night"], ["how", "Lights-on replay", "every move revealed after"]]:
+		var h := HBoxContainer.new()
+		h.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_theme_constant_override("separation", 8)
+		var ic := UI.icon(f[0], 18, UI.GOLD)
+		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(ic)
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 0)
+		v.add_child(UI.label(f[1], 12, UI.FG, UI.semi))
+		v.add_child(UI.label(f[2], 10, UI.DIM, UI.mono))
+		h.add_child(v)
+		strip.add_child(h)
