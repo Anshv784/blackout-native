@@ -265,6 +265,8 @@ func _zone_text(live: int) -> String:
 
 ## the lights-on verdict, like the web's: a dim screen, the winner up top, every seat ranked
 func show_results(rows: Array) -> void:
+	Game.nights += 1
+	Game.save()
 	rows.sort_custom(func(a, b): return int(a["place"]) < int(b["place"]))
 	if has_node("Touch"):
 		$Touch.visible = false

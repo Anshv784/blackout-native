@@ -27,11 +27,12 @@ func _ready() -> void:
 	ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(ui)
 	_shade()
-	_l_top()
-	_l_left()
-	_l_right()
-	_l_strip()
+	_g_profile()
+	_g_menu()
+	_g_play()
+	_g_corner()
 	_poll_rooms()
+	_g_enter()
 	if "--online-test" in OS.get_cmdline_user_args():
 		await get_tree().create_timer(2.0).timeout
 		_play_now()
@@ -143,8 +144,8 @@ func _process(dt: float) -> void:
 		drift += dt * 0.12
 		# the operator sits left of centre: aim the camera a little to their left
 		# the operator in the centre gap between the two columns, the camera breathing slowly
-		cam.position = Vector3(sin(drift) * 0.1, 1.55, 5.4)
-		cam.look_at(Vector3(0, 1.05, 0))
+		cam.position = Vector3(sin(drift) * 0.08, 1.35, 3.7)
+		cam.look_at(Vector3(0, 1.08, 0))
 
 func _shade() -> void:
 	# dark on the right (behind the buttons) and along the bottom, like the web's lobby
@@ -375,7 +376,7 @@ func _poll_rooms() -> void:
 			open_l.text = str(open)
 			live_l.text = str(live)
 			show_rooms(r[1], sl[1])
-			kicker_l.text = "DEVNET · " + ("%d %s in the dark" % [live, "night" if live == 1 else "nights"] if live > 0 else ("%d open %s" % [open, "room" if open == 1 else "rooms"] if open > 0 else "every room is free"))
+			if false: kicker_l.text = "DEVNET · " + ("%d %s in the dark" % [live, "night" if live == 1 else "nights"] if live > 0 else ("%d open %s" % [open, "room" if open == 1 else "rooms"] if open > 0 else "every room is free"))
 		else:
 			open_l.text = "—"
 			live_l.text = "offline"
@@ -861,7 +862,7 @@ func _pedestal() -> void:
 	cone.material_override = sm
 	cone.position.y = 2.1
 	cone.rotation_degrees = Vector3(180, 0, 0)
-	add_child(cone)
+	cone.free()
 	var top := SpotLight3D.new()
 	top.position = Vector3(0, 4.4, 0.3)
 	top.rotation_degrees = Vector3(-90, 0, 0)
@@ -1139,3 +1140,272 @@ func _l_strip() -> void:
 		v.add_child(UI.label(f[2], 10, UI.DIM, UI.mono))
 		h.add_child(v)
 		strip.add_child(h)
+
+# ================================================================ lobby v4: a mobile shooter's lobby
+
+## a slanted panel style (COD-style parallelograms)
+func _slant(bg: Color, edge: Color, radius := 6, skew := 0.18, pad := 14) -> StyleBoxFlat:
+	var sb := UI.box(bg, edge, radius, pad)
+	sb.skew = Vector2(skew, 0)
+	sb.set_border_width_all(1 if edge.a > 0 else 0)
+	return sb
+
+var enter_nodes: Array = [] # [node, from_x]
+
+func _g_profile() -> void:
+	var box := PanelContainer.new()
+	box.add_theme_stylebox_override("panel", _slant(Color(0.03, 0.035, 0.055, 0.85), Color(1, 1, 1, 0.1), 6, 0.18, 12))
+	box.position = Vector2(M + 6, 16)
+	ui.add_child(box)
+	enter_nodes.append([box, -400])
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 12)
+	box.add_child(h)
+	var lv := 1 + Game.nights / 5
+	var xp := float(Game.nights % 5) / 5.0
+	var badge := Control.new()
+	badge.custom_minimum_size = Vector2(48, 48)
+	badge.draw.connect(func():
+		var c := Vector2(24, 24)
+		var pts := PackedVector2Array()
+		for i in 6:
+			var a := PI / 6 + i * TAU / 6
+			pts.append(c + Vector2(cos(a), sin(a)) * 23)
+		badge.draw_colored_polygon(pts, Color("#141826"))
+		pts.append(pts[0])
+		badge.draw_polyline(pts, UI.GOLD, 2.0, true)
+		var t := str(lv)
+		var w := UI.display.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
+		badge.draw_string(UI.display, c + Vector2(-w / 2, 7), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, UI.GOLD))
+	h.add_child(badge)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 2)
+	v.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(v)
+	var nm := Button.new()
+	nm.text = Game.callsign
+	nm.flat = true
+	nm.focus_mode = Control.FOCUS_NONE
+	nm.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	nm.add_theme_font_override("font", UI.display)
+	nm.add_theme_font_size_override("font_size", 22)
+	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		nm.add_theme_color_override(c, UI.FG)
+	nm.pressed.connect(_rename.bind(nm))
+	v.add_child(nm)
+	var xpbar := Panel.new()
+	xpbar.custom_minimum_size = Vector2(170, 5)
+	xpbar.add_theme_stylebox_override("panel", UI.box(Color(1, 1, 1, 0.12), Color(0, 0, 0, 0), 2, 0))
+	v.add_child(xpbar)
+	var fill := ColorRect.new()
+	fill.color = UI.GOLD
+	fill.anchor_bottom = 1.0
+	fill.anchor_right = maxf(0.04, xp)
+	xpbar.add_child(fill)
+	kicker_l = UI.label("LV %d · %d NIGHTS · DEVNET" % [lv, Game.nights], 11, UI.DIM, UI.mono)
+	v.add_child(kicker_l)
+
+## the slanted menu down the left
+func _g_menu() -> void:
+	var col := VBoxContainer.new()
+	col.position = Vector2(M, 120)
+	col.add_theme_constant_override("separation", 10)
+	ui.add_child(col)
+	var i := 0
+	for it in [["operator", "OPERATOR", "res://scenes/operators.tscn"], ["board", "LEADERBOARD", "res://scenes/board.tscn"], ["quests", "QUESTS", "https://playblackout.fun/#/claim"], ["how", "HOW TO PLAY", "res://scenes/how.tscn"], ["story", "STORY", "res://scenes/story.tscn"]]:
+		var target: String = it[2]
+		var b := Button.new()
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(232, 54)
+		b.add_theme_stylebox_override("normal", _slant(Color(0.03, 0.035, 0.055, 0.82), Color(1, 1, 1, 0.08)))
+		b.add_theme_stylebox_override("hover", _slant(Color(0.05, 0.06, 0.09, 0.9), Color(1, 1, 1, 0.14)))
+		b.add_theme_stylebox_override("focus", _slant(Color(0.03, 0.035, 0.055, 0.82), Color(1, 1, 1, 0.08)))
+		b.add_theme_stylebox_override("pressed", _slant(Color(1, 0.82, 0.4, 0.22), UI.GOLD))
+		var h := HBoxContainer.new()
+		h.set_anchors_preset(Control.PRESET_FULL_RECT)
+		h.offset_left = 18
+		h.add_theme_constant_override("separation", 14)
+		h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(h)
+		var accent := ColorRect.new()
+		accent.color = UI.GOLD
+		accent.custom_minimum_size = Vector2(3, 0)
+		accent.size_flags_vertical = Control.SIZE_FILL
+		h.add_child(accent)
+		var ic := UI.icon(it[0], 22, UI.FG)
+		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(ic)
+		var l := UI.label(it[1], 17, UI.FG, UI.display)
+		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(l)
+		b.pressed.connect(func():
+			if Settings.haptics: Input.vibrate_handheld(8)
+			if target.begins_with("http"): OS.shell_open(target)
+			else: Curtain.go(target))
+		UI.pressable(b)
+		col.add_child(b)
+		enter_nodes.append([b, -300 - i * 40])
+		i += 1
+
+## right: the mode tabs and a huge slanted PLAY
+func _g_play() -> void:
+	var col := VBoxContainer.new()
+	col.anchor_left = 1.0
+	col.anchor_right = 1.0
+	col.anchor_top = 1.0
+	col.anchor_bottom = 1.0
+	col.offset_left = -440
+	col.offset_right = -M - 8
+	col.offset_top = -330
+	col.offset_bottom = -M
+	col.alignment = BoxContainer.ALIGNMENT_END
+	col.add_theme_constant_override("separation", 10)
+	ui.add_child(col)
+	enter_nodes.append([col, 500])
+	var live := HBoxContainer.new()
+	live.alignment = BoxContainer.ALIGNMENT_END
+	live.add_theme_constant_override("separation", 8)
+	col.add_child(live)
+	var dot := UI.label("●", 12, Color("#4dff9a"), UI.mono)
+	live.add_child(dot)
+	open_l = UI.label("0", 13, UI.FG, UI.mono)
+	live.add_child(open_l)
+	live.add_child(UI.label("OPEN ROOMS  ·", 12, UI.DIM, UI.mono))
+	live_l = UI.label("0", 13, UI.FG, UI.mono)
+	live.add_child(live_l)
+	live.add_child(UI.label("NIGHTS LIVE", 12, UI.DIM, UI.mono))
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 6)
+	col.add_child(tabs)
+	mode_btns.clear()
+	for it in [["quick", "QUICK"], ["practice", "PRACTICE"], ["create", "CREATE"], ["friends", "FRIENDS"], ["staked", "STAKED"]]:
+		var b := Button.new()
+		b.focus_mode = Control.FOCUS_NONE
+		b.text = it[1]
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size = Vector2(0, 42)
+		b.add_theme_font_override("font", UI.display)
+		b.add_theme_font_size_override("font_size", 13)
+		var id: String = it[0]
+		b.pressed.connect(func():
+			if Settings.haptics: Input.vibrate_handheld(8)
+			_pick_mode(id))
+		UI.pressable(b)
+		tabs.add_child(b)
+		mode_btns[id] = b
+	big_play = Button.new()
+	big_play.focus_mode = Control.FOCUS_NONE
+	big_play.custom_minimum_size = Vector2(0, 112)
+	var st := StyleBoxFlat.new()
+	st.bg_color = Color("#ffcf52")
+	st.skew = Vector2(0.16, 0)
+	st.set_corner_radius_all(8)
+	st.border_width_bottom = 5
+	st.border_color = Color("#b8861f")
+	st.anti_aliasing = true
+	for k in ["normal", "hover", "focus"]:
+		big_play.add_theme_stylebox_override(k, st)
+	var pr := st.duplicate()
+	pr.bg_color = Color("#ffe08a")
+	big_play.add_theme_stylebox_override("pressed", pr)
+	var pv := VBoxContainer.new()
+	pv.set_anchors_preset(Control.PRESET_FULL_RECT)
+	pv.alignment = BoxContainer.ALIGNMENT_CENTER
+	pv.add_theme_constant_override("separation", 0)
+	pv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	big_play.add_child(pv)
+	play_title = UI.label("PLAY", 46, Color("#141006"), UI.display)
+	play_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pv.add_child(play_title)
+	play_sub = UI.label("", 11, Color(0.08, 0.06, 0.02, 0.75), UI.mono)
+	play_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pv.add_child(play_sub)
+	big_play.pressed.connect(func():
+		if Settings.haptics: Input.vibrate_handheld(16)
+		if g_mode == "quick": _play_now()
+		elif g_mode == "practice": _practice()
+		elif g_mode == "create": _create(false)
+		elif g_mode == "friends": _create(true)
+		elif g_mode == "staked": _staked())
+	UI.pressable(big_play)
+	col.add_child(big_play)
+	var code := Button.new()
+	code.focus_mode = Control.FOCUS_NONE
+	code.text = "HAVE A ROOM CODE?  JOIN ›"
+	code.add_theme_font_override("font", UI.mono)
+	code.add_theme_font_size_override("font_size", 13)
+	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		code.add_theme_color_override(c, UI.GOLD)
+	for k in ["normal", "hover", "focus", "pressed"]:
+		code.add_theme_stylebox_override(k, _slant(Color(0.03, 0.035, 0.055, 0.82), Color(UI.GOLD, 0.35), 6, 0.16, 10))
+	code.custom_minimum_size = Vector2(0, 44)
+	code.pressed.connect(_code_sheet)
+	UI.pressable(code)
+	col.add_child(code)
+	status_l = UI.label("", 12, UI.DIM, UI.mono)
+	status_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	col.add_child(status_l)
+	_pick_mode("quick")
+	# PLAY breathes a little, like a mobile game's main button
+	var pulse := create_tween().set_loops()
+	pulse.tween_property(big_play, "modulate", Color(1.08, 1.06, 1.0), 0.9).set_trans(Tween.TRANS_SINE)
+	pulse.tween_property(big_play, "modulate", Color(1, 1, 1), 0.9).set_trans(Tween.TRANS_SINE)
+
+var mode_btns := {}
+var big_play: Button
+var play_title: Label
+var play_sub: Label
+var g_mode := "quick"
+const PLAY_SUBS := {"quick": "DROP INTO A NIGHT · BOTS FILL THE SEATS", "practice": "OFFLINE · YOU VS 5 BOTS", "create": "OPEN A PUBLIC ROOM · YOU HOST", "friends": "PRIVATE ROOM · SHARE THE CODE", "staked": "0.01–0.05 SOL TABLES · DEVNET"}
+
+func _pick_mode(id: String) -> void:
+	g_mode = id
+	for k in mode_btns:
+		var b: Button = mode_btns[k]
+		var on: bool = k == id
+		var sb := _slant(Color(1, 0.82, 0.4, 0.95) if on else Color(0.03, 0.035, 0.055, 0.85), UI.GOLD if on else Color(1, 1, 1, 0.1), 5, 0.18, 6)
+		for st in ["normal", "hover", "focus", "pressed"]:
+			b.add_theme_stylebox_override(st, sb)
+		for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+			b.add_theme_color_override(c, Color("#141006") if on else UI.FG)
+	play_title.text = "PLAY" if id in ["quick", "practice"] else ("CREATE" if id in ["create", "friends"] else "STAKE")
+	play_sub.text = PLAY_SUBS[id]
+
+## top-right: wallet, sound, settings
+func _g_corner() -> void:
+	var top := HBoxContainer.new()
+	top.anchor_left = 1.0
+	top.anchor_right = 1.0
+	top.offset_left = -560
+	top.offset_right = -M
+	top.offset_top = 18
+	top.offset_bottom = 64
+	top.alignment = BoxContainer.ALIGNMENT_END
+	top.add_theme_constant_override("separation", 10)
+	ui.add_child(top)
+	enter_nodes.append([top, 400])
+	var wallet := _top_chip("wallet", "  CONNECT WALLET" if Wallet.address == "" else "  " + Wallet.address.substr(0, 4) + "…" + Wallet.address.substr(Wallet.address.length() - 4), UI.GOLD, Color(UI.GOLD, 0.55), func(): Wallet.connect_wallet(ui))
+	wallet.add_theme_stylebox_override("normal", _slant(Color(0.03, 0.035, 0.055, 0.85), Color(UI.GOLD, 0.55), 6, 0.16, 14))
+	top.add_child(wallet)
+	Wallet.changed.connect(func(addr): wallet.text = ("  " + addr.substr(0, 4) + "…" + addr.substr(addr.length() - 4)) if addr != "" else "  CONNECT WALLET")
+	for it in [["sound", func():
+			Sfx.volume = 0.0 if Sfx.volume > 0 else 0.8
+			Sfx.ambience(Sfx.volume > 0)], ["settings", func(): Curtain.go("res://scenes/settings.tscn")]]:
+		var b := _top_chip(it[0], "", UI.FG, UI.LINE, it[1])
+		b.add_theme_stylebox_override("normal", _slant(Color(0.03, 0.035, 0.055, 0.85), Color(1, 1, 1, 0.12), 6, 0.16, 12))
+		top.add_child(b)
+
+## everything slides in from its side when you arrive
+func _g_enter() -> void:
+	await get_tree().process_frame
+	var i := 0
+	for e in enter_nodes:
+		var n: Control = e[0]
+		var dx: float = e[1]
+		var x := n.position.x
+		n.position.x = x + dx
+		n.modulate.a = 0
+		var t := create_tween().set_parallel()
+		t.tween_property(n, "position:x", x, 0.45).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT).set_delay(0.04 * i)
+		t.tween_property(n, "modulate:a", 1.0, 0.3).set_delay(0.04 * i)
+		i += 1
