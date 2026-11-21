@@ -80,8 +80,13 @@ func _stage() -> void:
 	v.stream = load("res://assets/video/lobby_loop.ogv")
 	v.expand = true
 	v.loop = true
-	v.set_anchors_preset(Control.PRESET_FULL_RECT)
-	v.modulate = Color(0.8, 0.8, 0.85)
+	# 1.4x and shifted right: the Warden's eye floats in the open space above PLAY NOW instead of
+	# sitting behind the operator's head
+	v.anchor_left = -0.02
+	v.anchor_right = 1.38
+	v.anchor_top = -0.25
+	v.anchor_bottom = 1.15
+	v.modulate = Color(1, 1, 1)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vl.add_child(v)
 	v.play()
