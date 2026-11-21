@@ -1,10 +1,14 @@
-## Operators, like a mobile shooter's character screen: the operator big on a lit stand over the
-## Yard backdrop (drag to turn), name and role on the left, the roster as cards on the right, and
-## EQUIP. Names and roles are the web's (app/src/game/look.ts). Saved on this phone.
+## The operator screen, everything the web's Character page has (app/src/ui/Characters.tsx),
+## laid out for a phone held sideways:
+##   OPERATOR  pick the operator, outfit tone and signature emote; choose the gun you carry;
+##             your service record.
+##   GUNSMITH  the armory (8 guns with their numbers), the gun finish and a skin per gun
+##             (28 live shader skins in three groups, legends with their lore).
+## The model stands in the middle (drag to turn). Everything saves on this phone and travels
+## with your seat, so the whole table sees it.
 extends Node3D
 
 const Soldier := preload("res://scripts/soldier.gd")
-# same order as soldier.gd OPERATORS
 const ROSTER := [
 	["heraklios", "TITAN", "heavy armour · officer"],
 	["arissa", "VIPER", "scout · light on her feet"],
@@ -13,22 +17,59 @@ const ROSTER := [
 	["medea", "VEIL", "duelist · cold-blooded"],
 	["vampire", "NOX", "night stalker"],
 ]
+const GUN_FILES := ["pistol", "smg", "shotgun", "rifle", "sniper", "rifle", "lmg", "crossbow"]
 const M := 28
-var idx := 0
+const PANEL_W := 540
+
+var mode := "operator"
+var tab := "operator"
+var skin_group := "classic"
+var weapon := 3 # the gun on the bench / in your hands
+
 var op: Node3D
-var name_l: Label
-var role_l: Label
-var equip: Button
-var equip_l: Label
-var cards: Array = []
-var spin := 0.0
+var gun_holder: Node3D
 var cam: Camera3D
 var t := 0.0
+var spin := 0.0
+var gun_spin := 0.0
+
+var ui: Control
+var kicker_l: Label
+var name_l: Label
+var sub_l: Label
+var left_box: VBoxContainer
+var tabs_row: HBoxContainer
+var body: VBoxContainer
+var footer: VBoxContainer
+var mode_btns := {}
 var enter_nodes: Array = []
 
 func _ready() -> void:
-	idx = Game.operator % ROSTER.size()
-	# the Yard backdrop behind everything
+	weapon = Game.gun
+	_stage()
+	_ui()
+	_set_mode("operator")
+	_enter()
+	if "--shot" in OS.get_cmdline_user_args():
+		for a in OS.get_cmdline_user_args():
+			if a.begins_with("--mode="):
+				_set_mode(a.substr(7))
+			if a.begins_with("--op="):
+				Game.operator = int(a.substr(5))
+				_spawn_op()
+				_render()
+			if a.begins_with("--skin="):
+				Game.skins[weapon] = int(a.substr(7))
+				_spawn_gun()
+			if a.begins_with("--tab="):
+				_set_tab(a.substr(6))
+		await get_tree().create_timer(3.0).timeout
+		get_viewport().get_texture().get_image().save_png("user://op.png")
+		get_tree().quit()
+
+# ------------------------------------------------------------------ stage
+
+func _stage() -> void:
 	var bgl := CanvasLayer.new()
 	bgl.layer = -1
 	add_child(bgl)
@@ -38,7 +79,7 @@ func _ready() -> void:
 	v.expand = true
 	v.loop = true
 	v.set_anchors_preset(Control.PRESET_FULL_RECT)
-	v.modulate = Color(0.55, 0.55, 0.62)
+	v.modulate = Color(0.5, 0.5, 0.58)
 	bgl.add_child(v)
 	var env := WorldEnvironment.new()
 	var e := Environment.new()
@@ -66,17 +107,19 @@ func _ready() -> void:
 	rim.light_energy = 2.5
 	rim.omni_range = 5
 	add_child(rim)
-	_stand()
-	_spawn()
-	_ui()
-	_refresh()
-	_enter()
-	if "--shot" in OS.get_cmdline_user_args():
-		await get_tree().create_timer(2.5).timeout
-		get_viewport().get_texture().get_image().save_png("user://op.png")
-		get_tree().quit()
-
-func _stand() -> void:
+	# the gun bench: a warm key and a cool fill, like the web's GunStage
+	var gk := DirectionalLight3D.new()
+	gk.light_color = Color("#fff2e0")
+	gk.light_energy = 1.4
+	gk.rotation_degrees = Vector3(-40, 30, 0)
+	add_child(gk)
+	var gf := OmniLight3D.new()
+	gf.position = Vector3(-1.5, 1.6, 1.8)
+	gf.light_color = Color("#9fb8ff")
+	gf.light_energy = 1.6
+	gf.omni_range = 6
+	add_child(gf)
+	# the stand
 	var plate := MeshInstance3D.new()
 	var cyl := CylinderMesh.new()
 	cyl.top_radius = 0.75
@@ -102,16 +145,47 @@ func _stand() -> void:
 	rm.albedo_color = Color(1, 0.82, 0.4)
 	ring.material_override = rm
 	add_child(ring)
+	gun_holder = Node3D.new()
+	gun_holder.position = Vector3(0, 1.15, 0)
+	add_child(gun_holder)
+	_spawn_op()
 
-func _spawn() -> void:
+func _spawn_op() -> void:
 	if op:
 		op.queue_free()
 	op = Node3D.new()
 	op.set_script(Soldier)
 	add_child(op)
-	op.setup(idx)
-	op.set_gun(3)
+	op.setup(Game.operator, Game.outfit)
+	op.glow = 1.0
+	op.set_look(Game.finish, Game.skins)
+	op.set_gun(Game.gun)
 	op.rotation.y = PI + 0.45 + spin
+	op.visible = mode == "operator"
+
+## the gun on the bench, big, finish and skin on
+func _spawn_gun() -> void:
+	for c in gun_holder.get_children():
+		c.queue_free()
+	var g: Node3D = load("res://assets/models/guns/%s.glb" % GUN_FILES[weapon]).instantiate()
+	var box := Soldier._bounds(g, Transform3D.IDENTITY)
+	var longest := maxf(box.size.x, maxf(box.size.y, box.size.z))
+	var real := GunFit.length(GUN_FILES[weapon])
+	# gun space for the skin: real length in metres, centred (same as in the hand)
+	var fit := Transform3D(Basis.from_scale(Vector3.ONE * (real / maxf(longest, 0.0001))), -box.get_center() * (real / maxf(longest, 0.0001)))
+	g.transform = fit
+	var show := Node3D.new()
+	# every gun shown at about the same size on the bench, a pistol a little smaller
+	show.scale = Vector3.ONE * ((0.9 if weapon == 0 else 1.5) / maxf(real, 0.1))
+	show.add_child(g)
+	gun_holder.add_child(show)
+	Look.apply_gun(g, fit, Game.finish, Game.skins[weapon], 1.0)
+	# point the barrel across the screen (the models run along their longest axis)
+	if box.size.z > box.size.x:
+		g.transform = Transform3D(Basis(Vector3.UP, PI / 2), Vector3.ZERO) * fit
+	gun_holder.visible = mode == "guns"
+
+# ------------------------------------------------------------------ ui frame
 
 static func _slant(bg: Color, edge: Color, pad := 12, skew := 0.18) -> StyleBoxFlat:
 	var sb := UI.box(bg, edge, 6, pad)
@@ -122,15 +196,14 @@ static func _slant(bg: Color, edge: Color, pad := 12, skew := 0.18) -> StyleBoxF
 func _ui() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
-	var ui := Control.new()
+	ui = Control.new()
 	ui.set_anchors_preset(Control.PRESET_FULL_RECT)
 	ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(ui)
-	# shade the two sides so text and cards read over the video
-	for side in [[Vector2(0, 0.5), Vector2(1, 0.5)], [Vector2(1, 0.5), Vector2(0, 0.5)]]:
+	for side in [[Vector2(0, 0.5), Vector2(1, 0.5), 0.4], [Vector2(1, 0.5), Vector2(0, 0.5), 0.5]]:
 		var g := Gradient.new()
-		g.colors = PackedColorArray([Color(0.01, 0.01, 0.02, 0.85), Color(0.01, 0.01, 0.02, 0)])
-		g.offsets = PackedFloat32Array([0.0, 0.45])
+		g.colors = PackedColorArray([Color(0.01, 0.01, 0.02, 0.88), Color(0.01, 0.01, 0.02, 0)])
+		g.offsets = PackedFloat32Array([0.0, side[2]])
 		var gt := GradientTexture2D.new()
 		gt.gradient = g
 		gt.fill_from = side[0]
@@ -141,16 +214,16 @@ func _ui() -> void:
 		r.set_anchors_preset(Control.PRESET_FULL_RECT)
 		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		ui.add_child(r)
-	# top-left: back + title
+	# top: back + the two modes
 	var top := HBoxContainer.new()
-	top.position = Vector2(M, 18)
-	top.add_theme_constant_override("separation", 16)
+	top.position = Vector2(M, 16)
+	top.add_theme_constant_override("separation", 12)
 	ui.add_child(top)
 	enter_nodes.append([top, -300])
 	var back := Button.new()
 	back.focus_mode = Control.FOCUS_NONE
 	back.text = "‹  LOBBY"
-	back.custom_minimum_size = Vector2(130, 48)
+	back.custom_minimum_size = Vector2(124, 50)
 	back.add_theme_font_override("font", UI.display)
 	back.add_theme_font_size_override("font_size", 16)
 	for k in ["normal", "hover", "focus"]:
@@ -159,159 +232,535 @@ func _ui() -> void:
 	back.pressed.connect(func(): Curtain.go("res://scenes/home.tscn"))
 	UI.pressable(back)
 	top.add_child(back)
-	var title := VBoxContainer.new()
-	title.add_theme_constant_override("separation", 0)
-	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	title.add_child(UI.label("OPERATORS", 22, UI.FG, UI.display))
-	title.add_child(UI.label("WHO WALKS INTO THE DARK", 10, UI.DIM, UI.mono))
-	top.add_child(title)
-	# left: the selected operator
-	var info := VBoxContainer.new()
-	info.anchor_top = 1.0
-	info.anchor_bottom = 1.0
-	info.offset_left = M + 6
-	info.offset_top = -300
-	info.offset_bottom = -M
-	info.offset_right = M + 520
-	info.alignment = BoxContainer.ALIGNMENT_END
-	info.add_theme_constant_override("separation", 4)
-	ui.add_child(info)
-	enter_nodes.append([info, -400])
-	info.add_child(UI.label("OPERATOR", 12, UI.GOLD, UI.mono))
-	name_l = UI.label("", 76, UI.FG, UI.display)
-	name_l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
-	name_l.add_theme_constant_override("shadow_offset_y", 4)
-	info.add_child(name_l)
-	role_l = UI.label("", 15, UI.DIM, UI.mono)
-	info.add_child(role_l)
-	var sp := Control.new()
-	sp.custom_minimum_size = Vector2(0, 10)
-	info.add_child(sp)
-	var hint := HBoxContainer.new()
-	hint.add_theme_constant_override("separation", 8)
-	var hi := UI.icon("operator", 16, UI.DIM)
-	hi.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	hint.add_child(hi)
-	hint.add_child(UI.label("Drag to turn · everyone at your table sees them", 12, UI.DIM, UI.body))
-	info.add_child(hint)
-	# right: roster cards + EQUIP
-	var col := VBoxContainer.new()
-	col.anchor_left = 1.0
-	col.anchor_right = 1.0
-	col.anchor_bottom = 1.0
-	col.offset_left = -470
-	col.offset_right = -M
-	col.offset_top = 18
-	col.offset_bottom = -M
-	col.add_theme_constant_override("separation", 12)
-	ui.add_child(col)
-	enter_nodes.append([col, 500])
-	col.add_child(UI.label("ROSTER · %d OPERATORS" % ROSTER.size(), 11, UI.DIM, UI.mono))
-	var grid := GridContainer.new()
-	grid.columns = 3
-	grid.add_theme_constant_override("h_separation", 10)
-	grid.add_theme_constant_override("v_separation", 10)
-	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	col.add_child(grid)
-	for i in ROSTER.size():
-		grid.add_child(_card(i))
-	equip = Button.new()
-	equip.focus_mode = Control.FOCUS_NONE
-	equip.custom_minimum_size = Vector2(0, 84)
-	equip_l = UI.label("EQUIP", 34, Color("#141006"), UI.display)
-	equip_l.set_anchors_preset(Control.PRESET_FULL_RECT)
-	equip_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	equip_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	equip_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	equip.add_child(equip_l)
-	equip.pressed.connect(func():
-		if Settings.haptics: Input.vibrate_handheld(16)
-		Game.operator = idx
-		Game.save()
-		_refresh()
-		UI.toast(ui, ROSTER[idx][1] + " equipped"))
-	UI.pressable(equip)
-	col.add_child(equip)
+	for it in [["operator", "OPERATOR", "operator"], ["guns", "GUNSMITH", "target"]]:
+		var b := Button.new()
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(178, 50)
+		var h := HBoxContainer.new()
+		h.set_anchors_preset(Control.PRESET_FULL_RECT)
+		h.alignment = BoxContainer.ALIGNMENT_CENTER
+		h.add_theme_constant_override("separation", 10)
+		h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(h)
+		var ic := UI.icon(it[2], 20, UI.FG)
+		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(ic)
+		var l := UI.label(it[1], 17, UI.FG, UI.display)
+		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(l)
+		var id: String = it[0]
+		b.pressed.connect(func():
+			if Settings.haptics: Input.vibrate_handheld(8)
+			_set_mode(id))
+		UI.pressable(b)
+		top.add_child(b)
+		mode_btns[id] = [b, ic, l]
+	# left: what's on the stand
+	left_box = VBoxContainer.new()
+	left_box.position = Vector2(M + 4, 92)
+	left_box.custom_minimum_size = Vector2(380, 0)
+	left_box.add_theme_constant_override("separation", 4)
+	ui.add_child(left_box)
+	enter_nodes.append([left_box, -420])
+	# right: the kit panel
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", UI.glass(16, 14, UI.LINE, Color(0.03, 0.035, 0.055, 0.88)))
+	panel.anchor_left = 1.0
+	panel.anchor_right = 1.0
+	panel.anchor_bottom = 1.0
+	panel.offset_left = -PANEL_W - M
+	panel.offset_right = -M
+	panel.offset_top = 16
+	panel.offset_bottom = -16
+	ui.add_child(panel)
+	enter_nodes.append([panel, 600])
+	var pv := VBoxContainer.new()
+	pv.add_theme_constant_override("separation", 10)
+	panel.add_child(pv)
+	tabs_row = HBoxContainer.new()
+	tabs_row.add_theme_constant_override("separation", 6)
+	pv.add_child(tabs_row)
+	var sc := ScrollContainer.new()
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	pv.add_child(sc)
+	body = VBoxContainer.new()
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", 10)
+	sc.add_child(body)
+	footer = VBoxContainer.new()
+	footer.add_theme_constant_override("separation", 8)
+	pv.add_child(footer)
 
-func _card(i: int) -> Button:
+func _set_mode(m: String) -> void:
+	mode = m
+	for k in mode_btns:
+		var on: bool = k == m
+		var b: Button = mode_btns[k][0]
+		for st in ["normal", "hover", "focus", "pressed"]:
+			b.add_theme_stylebox_override(st, _slant(Color(1, 0.82, 0.4, 0.95) if on else Color(0.03, 0.035, 0.055, 0.85), UI.GOLD if on else Color(1, 1, 1, 0.12)))
+		var ink := Color("#141006") if on else UI.FG
+		(mode_btns[k][1] as Control).modulate = ink
+		(mode_btns[k][2] as Label).add_theme_color_override("font_color", ink)
+	if op:
+		op.visible = m == "operator"
+	if m == "guns":
+		skin_group = Look.SKINS[Game.skins[weapon]][3]
+		_spawn_gun()
+	gun_holder.visible = m == "guns"
+	_set_tab("operator" if m == "operator" else "armory")
+
+func _set_tab(tb: String) -> void:
+	tab = tb
+	for c in tabs_row.get_children():
+		c.queue_free()
+	var list := [["operator", "OPERATOR"], ["outfit", "OUTFIT"], ["emote", "EMOTE"]] if mode == "operator" else [["armory", "ARMORY"], ["finish", "GUN FINISH"], ["skin", "GUN SKIN"]]
+	for it in list:
+		var on: bool = it[0] == tb
+		var b := Button.new()
+		b.focus_mode = Control.FOCUS_NONE
+		b.text = it[1]
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size = Vector2(0, 46)
+		b.add_theme_font_override("font", UI.display)
+		b.add_theme_font_size_override("font_size", 14)
+		var sb := UI.box(Color(1, 0.82, 0.4, 0.14) if on else Color(1, 1, 1, 0.03), UI.GOLD if on else Color(1, 1, 1, 0.08), 10, 6)
+		sb.set_border_width_all(1)
+		for st in ["normal", "hover", "focus", "pressed"]:
+			b.add_theme_stylebox_override(st, sb)
+		for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+			b.add_theme_color_override(c, UI.GOLD if on else UI.DIM)
+		var id: String = it[0]
+		b.pressed.connect(func():
+			if Settings.haptics: Input.vibrate_handheld(6)
+			_set_tab(id))
+		UI.pressable(b)
+		tabs_row.add_child(b)
+	_render()
+
+# ------------------------------------------------------------------ content
+
+func _clear(n: Node) -> void:
+	for c in n.get_children():
+		n.remove_child(c)
+		c.queue_free()
+
+func _render() -> void:
+	_clear(body)
+	_clear(footer)
+	_render_left()
+	match tab:
+		"operator": _tab_roster()
+		"outfit": _tab_outfit()
+		"emote": _tab_emote()
+		"armory": _tab_armory()
+		"finish": _tab_finish()
+		"skin": _tab_skin()
+
+func _note(text: String) -> void:
+	var l := UI.label(text, 13, UI.DIM, UI.body)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_child(l)
+
+func _grid(cols: int) -> GridContainer:
+	var g := GridContainer.new()
+	g.columns = cols
+	g.add_theme_constant_override("h_separation", 10)
+	g.add_theme_constant_override("v_separation", 10)
+	body.add_child(g)
+	return g
+
+## a picture tile: image (or any control) on top, a name and a note under it
+func _tile(pic: Control, title: String, note: String, on: bool, h: float, pressed: Callable) -> Button:
 	var b := Button.new()
 	b.focus_mode = Control.FOCUS_NONE
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	b.custom_minimum_size = Vector2(0, h)
 	b.clip_contents = true
-	var pic := TextureRect.new()
-	pic.texture = load("res://assets/thumbs/%s.png" % ROSTER[i][0])
-	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	var sb := UI.box(Color(0.07, 0.08, 0.11, 0.95) if on else Color(1, 1, 1, 0.03), UI.GOLD if on else Color(1, 1, 1, 0.08), 12, 0)
+	sb.set_border_width_all(2 if on else 1)
+	for st in ["normal", "hover", "focus", "pressed"]:
+		b.add_theme_stylebox_override(st, sb)
 	pic.set_anchors_preset(Control.PRESET_FULL_RECT)
-	pic.offset_bottom = -30
+	pic.offset_left = 6
+	pic.offset_right = -6
 	pic.offset_top = 6
+	pic.offset_bottom = -(40 if note != "" else 28)
 	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(pic)
-	var nm := UI.label(ROSTER[i][1], 15, UI.FG, UI.display)
-	nm.anchor_top = 1.0
-	nm.anchor_bottom = 1.0
-	nm.anchor_right = 1.0
-	nm.offset_top = -30
-	nm.offset_bottom = -6
-	nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	b.add_child(nm)
-	var tag := UI.label("", 10, Color("#141006"), UI.mono)
-	tag.position = Vector2(8, 6)
-	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	b.add_child(tag)
+	var v := VBoxContainer.new()
+	v.anchor_top = 1.0
+	v.anchor_bottom = 1.0
+	v.anchor_right = 1.0
+	v.offset_top = -(40 if note != "" else 28)
+	v.offset_left = 8
+	v.offset_right = -8
+	v.offset_bottom = -4
+	v.add_theme_constant_override("separation", -2)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(v)
+	var tl := UI.label(title, 14, UI.GOLD if on else UI.FG, UI.display)
+	tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tl.clip_text = true
+	v.add_child(tl)
+	if note != "":
+		var nl := UI.label(note, 10, UI.DIM, UI.mono)
+		nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		nl.clip_text = true
+		v.add_child(nl)
 	b.pressed.connect(func():
 		if Settings.haptics: Input.vibrate_handheld(8)
-		_pick(i))
+		pressed.call())
 	UI.pressable(b)
-	cards.append([b, nm, tag])
 	return b
 
-func _pick(i: int) -> void:
-	if i == idx:
-		return
-	idx = i
-	_spawn()
-	_refresh()
-	# a little pop on the name, like swapping characters in a shooter's lobby
-	name_l.modulate.a = 0
-	name_l.position.x -= 30
-	var tw := create_tween().set_parallel()
-	tw.tween_property(name_l, "modulate:a", 1.0, 0.25)
-	tw.tween_property(name_l, "position:x", name_l.position.x + 30, 0.3).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
+func _img(path: String, tint := Color(1, 1, 1)) -> TextureRect:
+	var r := TextureRect.new()
+	r.texture = load(path)
+	r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	r.modulate = tint
+	return r
 
-func _refresh() -> void:
-	name_l.text = ROSTER[idx][1]
-	role_l.text = ROSTER[idx][2].to_upper()
-	for i in cards.size():
-		var b: Button = cards[i][0]
-		var on := i == idx
-		var mine := i == Game.operator % ROSTER.size()
-		var sb := UI.box(Color(0.06, 0.07, 0.1, 0.92) if on else Color(0.03, 0.035, 0.055, 0.82), UI.GOLD if on else Color(1, 1, 1, 0.08), 10, 0)
+func _render_left() -> void:
+	_clear(left_box)
+	if mode == "operator":
+		var r: Array = ROSTER[Game.operator % 6]
+		_title(Game.callsign, r[1], r[2].to_upper())
+		_gap(14)
+		left_box.add_child(UI.label("CARRYING · TAP TO SWAP", 11, UI.DIM, UI.mono))
+		var g := GridContainer.new()
+		g.columns = 4
+		g.add_theme_constant_override("h_separation", 8)
+		g.add_theme_constant_override("v_separation", 8)
+		left_box.add_child(g)
+		for w in [3, 1, 2, 4, 5, 6, 7, 0]:
+			var on: bool = w == Game.gun
+			var b := Button.new()
+			b.focus_mode = Control.FOCUS_NONE
+			b.custom_minimum_size = Vector2(88, 52)
+			var sb := UI.box(Color(1, 0.82, 0.4, 0.16) if on else Color(0.03, 0.035, 0.055, 0.8), UI.GOLD if on else Color(1, 1, 1, 0.1), 10, 4)
+			sb.set_border_width_all(1)
+			for st in ["normal", "hover", "focus", "pressed"]:
+				b.add_theme_stylebox_override(st, sb)
+			var pic := _img("res://assets/guns/thumb_%d.webp" % w)
+			pic.set_anchors_preset(Control.PRESET_FULL_RECT)
+			pic.offset_left = 6
+			pic.offset_right = -6
+			pic.offset_top = 4
+			pic.offset_bottom = -4
+			pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			b.add_child(pic)
+			var ww: int = w
+			b.pressed.connect(func():
+				if Settings.haptics: Input.vibrate_handheld(8)
+				Game.gun = ww
+				weapon = ww
+				Game.save()
+				op.set_gun(ww)
+				_render_left())
+			UI.pressable(b)
+			g.add_child(b)
+		_gap(14)
+		_service_record()
+	else:
+		var gi: Array = Look.GUN_INFO[weapon]
+		_title("GUNSMITH", Look.WEAPON_NAME[weapon], "%s · %s" % [gi[0].to_upper(), gi[5]])
+		_gap(14)
+		for st in [["DAMAGE", float(gi[1]), 80.0], ["FIRE RATE", 30.0 / float(gi[2]), 15.0], ["MAGAZINE", float(gi[3]), 60.0], ["RANGE", float(gi[4]), 26.0]]:
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 12)
+			var l := UI.label(st[0], 11, UI.DIM, UI.mono)
+			l.custom_minimum_size = Vector2(96, 0)
+			row.add_child(l)
+			var track := Panel.new()
+			track.custom_minimum_size = Vector2(240, 8)
+			track.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			track.add_theme_stylebox_override("panel", UI.box(Color(1, 1, 1, 0.1), Color(0, 0, 0, 0), 4, 0))
+			row.add_child(track)
+			var fill := Panel.new()
+			fill.add_theme_stylebox_override("panel", UI.box(UI.GOLD, Color(0, 0, 0, 0), 4, 0))
+			fill.anchor_bottom = 1.0
+			fill.anchor_right = clampf(st[1] / st[2], 0.06, 1.0)
+			track.add_child(fill)
+			left_box.add_child(row)
+			_gap(6)
+		_gap(8)
+		var fin: Array = Look.FINISHES[Game.finish]
+		var sk: Array = Look.SKINS[Game.skins[weapon]]
+		left_box.add_child(UI.label("FINISH  %s" % fin[0].to_upper(), 12, UI.FG, UI.mono))
+		left_box.add_child(UI.label("SKIN    %s" % sk[1].to_upper(), 12, UI.GOLD if Game.skins[weapon] > 0 else UI.FG, UI.mono))
+		_gap(8)
+		var hint := UI.label("Drag the gun to turn it", 12, UI.DIM, UI.body)
+		left_box.add_child(hint)
+
+func _title(kicker: String, title: String, sub: String) -> void:
+	kicker_l = UI.label(kicker.to_upper(), 12, UI.GOLD, UI.mono)
+	left_box.add_child(kicker_l)
+	name_l = UI.label(title, 64, UI.FG, UI.display)
+	name_l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
+	name_l.add_theme_constant_override("shadow_offset_y", 4)
+	left_box.add_child(name_l)
+	sub_l = UI.label(sub, 13, UI.DIM, UI.mono)
+	left_box.add_child(sub_l)
+
+func _gap(h: float) -> void:
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(0, h)
+	left_box.add_child(c)
+
+func _service_record() -> void:
+	var c: Dictionary = Game.career
+	var nights := int(c["nights"])
+	var head := HBoxContainer.new()
+	var hl := UI.label("SERVICE RECORD", 11, UI.DIM, UI.mono)
+	hl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(hl)
+	if nights > 0:
+		head.add_child(UI.label("%d%% walked out" % roundi(100.0 * int(c["wins"]) / nights), 11, UI.GOLD, UI.mono))
+	left_box.add_child(head)
+	if nights == 0:
+		var l := UI.label("Finish a night and it starts here: your kills, wins and best placing.", 12, UI.DIM, UI.body)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size = Vector2(380, 0)
+		left_box.add_child(l)
+		return
+	var deaths := int(c["deaths"])
+	var kd := ("%.2f" % (float(c["kills"]) / deaths)) if deaths > 0 else str(int(c["kills"]))
+	var g := GridContainer.new()
+	g.columns = 5
+	g.add_theme_constant_override("h_separation", 18)
+	left_box.add_child(g)
+	for s in [[str(nights), "NIGHTS"], [str(int(c["wins"])), "WINS"], [str(int(c["kills"])), "KILLS"], [kd, "K / D"], ["#%d" % int(c["best"]) if int(c["best"]) > 0 else "—", "BEST"]]:
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", -2)
+		v.add_child(UI.label(s[0], 22, UI.FG, UI.display))
+		v.add_child(UI.label(s[1], 9, UI.DIM, UI.mono))
+		g.add_child(v)
+
+# --- operator tabs
+
+func _tab_roster() -> void:
+	_note("Everyone at your table sees your operator, outfit, gun finish and skins. Saved on this phone.")
+	var g := _grid(3)
+	for i in ROSTER.size():
+		var tint := Color(1, 1, 1) if Game.outfit == 0 else Color(1, 1, 1).lerp(Color(Look.OUTFITS[Game.outfit][1]), 0.6)
+		var ii := i
+		g.add_child(_tile(_img("res://assets/thumbs/%s.png" % ROSTER[i][0], tint), ROSTER[i][1], ROSTER[i][2], i == Game.operator % 6, 176, func():
+			if Game.operator == ii: return
+			Game.operator = ii
+			Game.save()
+			_spawn_op()
+			_render()))
+
+func _tab_outfit() -> void:
+	_note("The tone of your operator's gear.")
+	var g := _grid(3)
+	var key: String = ROSTER[Game.operator % 6][0]
+	for i in Look.OUTFITS.size():
+		var o: Array = Look.OUTFITS[i]
+		var tint := Color(1, 1, 1) if i == 0 else Color(1, 1, 1).lerp(Color(o[1]), 0.75)
+		var ii := i
+		g.add_child(_tile(_img("res://assets/thumbs/%s.png" % key, tint), o[0].to_upper(), o[2], i == Game.outfit, 150, func():
+			Game.outfit = ii
+			Game.save()
+			_spawn_op()
+			_render()))
+
+func _tab_emote() -> void:
+	_note("Your signature. Tap to preview it on your operator. In a match it's on the emote button.")
+	var g := _grid(3)
+	for i in Look.EMOTES.size():
+		var e: Array = Look.EMOTES[i]
+		var pic := CenterContainer.new()
+		var ic := UI.icon("emote", 40, UI.GOLD if i == Game.emote else UI.FG)
+		pic.add_child(ic)
+		var ii := i
+		g.add_child(_tile(pic, e[1].to_upper(), "signature" if i == Game.emote else "tap to play", i == Game.emote, 120, func():
+			Game.emote = ii
+			Game.save()
+			op.emote(ii)
+			_render()))
+
+# --- gunsmith tabs
+
+func _pick_weapon(w: int) -> void:
+	weapon = w
+	skin_group = Look.SKINS[Game.skins[w]][3]
+	_spawn_gun()
+	_render()
+
+func _tab_armory() -> void:
+	_note("Pick a gun to dress it. Each gun keeps its own skin; the finish colours all of them.")
+	var g := _grid(2)
+	for w in Look.ARMORY_ORDER:
+		var on: bool = w == weapon
+		var gi: Array = Look.GUN_INFO[w]
+		var b := Button.new()
+		b.focus_mode = Control.FOCUS_NONE
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size = Vector2(0, 76)
+		var sb := UI.box(Color(0.07, 0.08, 0.11, 0.95) if on else Color(1, 1, 1, 0.03), UI.GOLD if on else Color(1, 1, 1, 0.08), 12, 0)
 		sb.set_border_width_all(2 if on else 1)
-		for k in ["normal", "hover", "focus", "pressed"]:
-			b.add_theme_stylebox_override(k, sb)
-		(cards[i][1] as Label).add_theme_color_override("font_color", UI.GOLD if on else UI.FG)
-		var tag: Label = cards[i][2]
-		tag.text = " IN USE " if mine else ""
-		tag.add_theme_stylebox_override("normal", UI.box(UI.GOLD, Color(0, 0, 0, 0), 3, 2) if mine else StyleBoxEmpty.new())
-	var equipped := idx == Game.operator % ROSTER.size()
-	var st := StyleBoxFlat.new()
-	st.bg_color = Color(0.03, 0.035, 0.055, 0.85) if equipped else Color("#ffcf52")
-	st.skew = Vector2(0.16, 0)
-	st.set_corner_radius_all(8)
-	st.border_width_bottom = 0 if equipped else 5
-	st.border_color = Color("#b8861f")
-	if equipped:
-		st.set_border_width_all(1)
-		st.border_color = Color(UI.GOLD, 0.5)
-	for k in ["normal", "hover", "focus", "pressed", "disabled"]:
-		equip.add_theme_stylebox_override(k, st)
-	equip_l.text = "✓  EQUIPPED" if equipped else "EQUIP " + ROSTER[idx][1]
-	equip_l.add_theme_color_override("font_color", UI.GOLD if equipped else Color("#141006"))
-	equip_l.add_theme_font_size_override("font_size", 24 if equipped else 30)
-	equip.disabled = equipped
+		for st in ["normal", "hover", "focus", "pressed"]:
+			b.add_theme_stylebox_override(st, sb)
+		var h := HBoxContainer.new()
+		h.set_anchors_preset(Control.PRESET_FULL_RECT)
+		h.offset_left = 8
+		h.offset_right = -10
+		h.add_theme_constant_override("separation", 10)
+		h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(h)
+		var pic := _img("res://assets/guns/thumb_%d.webp" % w)
+		pic.custom_minimum_size = Vector2(92, 0)
+		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		h.add_child(pic)
+		var v := VBoxContainer.new()
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		v.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		v.add_theme_constant_override("separation", 2)
+		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		h.add_child(v)
+		v.add_child(UI.label(Look.WEAPON_NAME[w], 15, UI.GOLD if on else UI.FG, UI.display))
+		var sk: int = Game.skins[w]
+		v.add_child(UI.label(gi[0] + (" · " + Look.SKINS[sk][1] if sk > 0 else ""), 10, UI.DIM, UI.mono))
+		var track := Panel.new()
+		track.custom_minimum_size = Vector2(0, 4)
+		track.add_theme_stylebox_override("panel", UI.box(Color(1, 1, 1, 0.1), Color(0, 0, 0, 0), 2, 0))
+		v.add_child(track)
+		var fill := Panel.new()
+		fill.add_theme_stylebox_override("panel", UI.box(UI.GOLD, Color(0, 0, 0, 0), 2, 0))
+		fill.anchor_bottom = 1.0
+		fill.anchor_right = clampf(float(gi[1]) / 80.0, 0.06, 1.0)
+		track.add_child(fill)
+		var ww: int = w
+		b.pressed.connect(func():
+			if Settings.haptics: Input.vibrate_handheld(8)
+			_pick_weapon(ww))
+		UI.pressable(b)
+		g.add_child(b)
+
+func _tab_finish() -> void:
+	_note("The colour of your guns' metal.")
+	var g := _grid(3)
+	for i in Look.FINISHES.size():
+		var f: Array = Look.FINISHES[i]
+		var tint := Color("#c8ccd4") if i == 0 else Color(1, 1, 1).lerp(Color(f[1]), 0.8)
+		var ii := i
+		g.add_child(_tile(_img("res://assets/guns/thumb_%d.webp" % weapon, tint), f[0].to_upper(), f[2], i == Game.finish, 120, func():
+			Game.finish = ii
+			Game.save()
+			_spawn_gun()
+			_spawn_op()
+			_render()))
+
+func _tab_skin() -> void:
+	var chips := HBoxContainer.new()
+	chips.add_theme_constant_override("separation", 8)
+	body.add_child(chips)
+	for gp in [["classic", "CLASSIC"], ["live", "LIVE"], ["legend", "LEGENDS"]]:
+		var n := 0
+		for k in Look.SKINS:
+			if k[3] == gp[0]:
+				n += 1
+		var on: bool = gp[0] == skin_group
+		var b := Button.new()
+		b.focus_mode = Control.FOCUS_NONE
+		b.text = "%s  %d" % [gp[1], n]
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size = Vector2(0, 40)
+		b.add_theme_font_override("font", UI.mono)
+		b.add_theme_font_size_override("font_size", 12)
+		var col := Color("#c58bff") if gp[0] == "legend" else (Color("#5fe0ff") if gp[0] == "live" else UI.FG)
+		var sb := UI.box(Color(col, 0.16) if on else Color(1, 1, 1, 0.03), col if on else Color(1, 1, 1, 0.08), 20, 4)
+		sb.set_border_width_all(1)
+		for st in ["normal", "hover", "focus", "pressed"]:
+			b.add_theme_stylebox_override(st, sb)
+		for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+			b.add_theme_color_override(c, col if on else UI.DIM)
+		var id: String = gp[0]
+		b.pressed.connect(func():
+			skin_group = id
+			_render())
+		UI.pressable(b)
+		chips.add_child(b)
+	var cur: int = Game.skins[weapon]
+	var tip := RichTextLabel.new()
+	tip.bbcode_enabled = true
+	tip.fit_content = true
+	tip.scroll_active = false
+	tip.add_theme_font_override("normal_font", UI.body)
+	tip.add_theme_font_override("bold_font", UI.display)
+	tip.add_theme_font_size_override("normal_font_size", 13)
+	tip.add_theme_font_size_override("bold_font_size", 13)
+	tip.add_theme_color_override("default_color", UI.DIM)
+	tip.text = "Skin for the [b][color=#ffd166]%s[/color][/b]. Pick another gun in the armory to give it its own." % Look.WEAPON_NAME[weapon]
+	body.add_child(tip)
+	if skin_group == "legend":
+		var lore := PanelContainer.new()
+		lore.add_theme_stylebox_override("panel", UI.box(Color(0.77, 0.55, 1.0, 0.08), Color(0.77, 0.55, 1.0, 0.35), 12, 12))
+		var lv := VBoxContainer.new()
+		lore.add_child(lv)
+		if Look.SKINS[cur][4] != "":
+			lv.add_child(UI.label(Look.SKINS[cur][1].to_upper(), 14, Color("#d9b8ff"), UI.display))
+			var p := UI.label(Look.SKINS[cur][4], 13, UI.FG, UI.body)
+			p.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			lv.add_child(p)
+		else:
+			var p := UI.label("Each legend is a story told in motion. Pick one to read it.", 13, UI.DIM, UI.body)
+			p.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			lv.add_child(p)
+		body.add_child(lore)
+	var g := _grid(3)
+	for i in Look.SKINS.size():
+		var k: Array = Look.SKINS[i]
+		if k[3] != skin_group:
+			continue
+		var sw := ColorRect.new()
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/skins/swatch_%d.gdshader" % i)
+		m.set_shader_parameter("size", Vector2(150, 74))
+		sw.material = m
+		var ii := i
+		g.add_child(_tile(sw, k[1].to_upper(), k[2], i == cur, 126, func():
+			Game.skins[weapon] = ii
+			Game.save()
+			_spawn_gun()
+			if weapon == Game.gun:
+				_spawn_op()
+			_render()))
+	var all_same := true
+	for v in Game.skins:
+		if v != cur:
+			all_same = false
+	var put := Button.new()
+	put.focus_mode = Control.FOCUS_NONE
+	put.text = "PUT %s ON EVERY GUN" % Look.SKINS[cur][1].to_upper()
+	put.custom_minimum_size = Vector2(0, 50)
+	put.disabled = all_same
+	put.add_theme_font_override("font", UI.display)
+	put.add_theme_font_size_override("font_size", 15)
+	var ps := UI.box(Color(0, 0, 0, 0), Color(UI.GOLD, 0.6), 12, 6)
+	ps.set_border_width_all(1)
+	for st in ["normal", "hover", "focus", "pressed"]:
+		put.add_theme_stylebox_override(st, ps)
+	var dis := UI.box(Color(0, 0, 0, 0), Color(1, 1, 1, 0.08), 12, 6)
+	dis.set_border_width_all(1)
+	put.add_theme_stylebox_override("disabled", dis)
+	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		put.add_theme_color_override(c, UI.GOLD)
+	put.add_theme_color_override("font_disabled_color", Color(1, 1, 1, 0.25))
+	put.pressed.connect(func():
+		for w in 8:
+			Game.skins[w] = cur
+		Game.save()
+		_spawn_op()
+		_render()
+		UI.toast(ui, Look.SKINS[cur][1] + " on every gun"))
+	UI.pressable(put)
+	footer.add_child(put)
+
+# ------------------------------------------------------------------ motion
 
 func _enter() -> void:
 	await get_tree().process_frame
@@ -328,14 +777,25 @@ func _enter() -> void:
 
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventScreenDrag or (e is InputEventMouseMotion and e.button_mask & MOUSE_BUTTON_MASK_LEFT):
-		spin += e.relative.x * 0.01
-		if op:
-			op.rotation.y = PI + 0.45 + spin
+		if mode == "operator":
+			spin += e.relative.x * 0.01
+			if op:
+				op.rotation.y = PI + 0.45 + spin
+		else:
+			gun_spin += e.relative.x * 0.01
 
 func _process(dt: float) -> void:
 	t += dt
-	# the operator sits a little left of centre, between the name and the roster
-	cam.position = Vector3(0.75 + sin(t * 0.3) * 0.06, 1.45, 5.6)
-	cam.look_at(Vector3(0.75, 0.95, 0))
+	# the stand sits in the gap between the left column and the kit panel
+	var x := 0.42 if mode == "operator" else 0.33
+	if mode == "operator":
+		cam.position = Vector3(x + sin(t * 0.3) * 0.06, 1.45, 5.6)
+		cam.look_at(Vector3(x, 0.95, 0))
+	else:
+		cam.position = Vector3(x, 1.5, 4.2)
+		cam.look_at(Vector3(x, 1.1, 0))
+		gun_spin += dt * 0.25
+		gun_holder.rotation.y = gun_spin
+		gun_holder.position.y = 1.15 + sin(t * 1.2) * 0.03
 	if op:
 		op.animate(dt, 0, false, true)

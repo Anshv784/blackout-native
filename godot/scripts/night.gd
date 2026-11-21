@@ -90,10 +90,21 @@ func _ready() -> void:
 
 const Soldier := preload("res://scripts/soldier.gd")
 
+## a soldier dressed in that seat's look: yours from this phone, others' from their seat bytes
 func _soldier(seat: int) -> Node3D:
 	var n := Node3D.new()
 	n.set_script(Soldier)
-	n.setup(seat)
+	var mine := seat == maxi(my_seat, 0)
+	if mine:
+		n.setup(Game.operator, Game.outfit)
+		n.set_look(Game.finish, Game.skins)
+	else:
+		var b := PackedByteArray()
+		if not room.is_empty() and seat < room.get("seats", []).size():
+			b = room["seats"][seat].get("look", PackedByteArray())
+		var lk: Dictionary = Game.decode_look(b, seat)
+		n.setup(int(lk["op"]), int(lk["outfit"]))
+		n.set_look(int(lk["finish"]), [lk["pistol"], lk["long"], lk["long"], lk["long"], lk["long"], lk["long"], lk["long"], lk["long"]])
 	return n
 
 func _make_tracers() -> void:

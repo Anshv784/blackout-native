@@ -105,8 +105,10 @@ func _stage() -> void:
 	op = Node3D.new()
 	op.set_script(Soldier)
 	add_child(op)
-	op.setup(Game.operator)
-	op.set_gun(3)
+	op.setup(Game.operator, Game.outfit)
+	op.glow = 1.0
+	op.set_look(Game.finish, Game.skins)
+	op.set_gun(Game.gun)
 	op.rotation.y = PI + 0.55
 	_pedestal()
 	# a soft shadow under the feet so the operator stands on the scene, not floats over it

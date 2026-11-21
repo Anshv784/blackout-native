@@ -197,7 +197,10 @@ func _on_room(r: Dictionary) -> void:
 				var so := Node3D.new()
 				so.set_script(Soldier)
 				pad["root"].add_child(so)
-				so.setup(op)
+				var lk: Dictionary = Game.decode_look(s["look"], i)
+				so.setup(op, int(lk["outfit"]))
+				so.glow = 1.0
+				so.set_look(int(lk["finish"]), [lk["pistol"], lk["long"], lk["long"], lk["long"], lk["long"], lk["long"], lk["long"], lk["long"]])
 				so.set_gun(3)
 				so.position.y = 0.12
 				so.rotation.y = PI
@@ -211,10 +214,7 @@ func _on_room(r: Dictionary) -> void:
 	_fill_dock(r, st, me, seated, code)
 
 func _op_of(s: Dictionary, seat: int) -> int:
-	var look: PackedByteArray = s["look"]
-	if look.size() == 3 and (look[0] & 0xc0) == 0xc0:
-		return (look[0] >> 3) & 7
-	return seat % 6
+	return int(Game.decode_look(s["look"], seat)["op"])
 
 func _fill_dock(r: Dictionary, st: int, me: int, seated: int, code: int) -> void:
 	_clear(dock_inv)

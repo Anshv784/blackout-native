@@ -10,13 +10,24 @@ var info: Control
 var phase := 0.0
 const WHAT := {"night": "ENTERING THE NIGHT…", "room": "OPENING THE ROOM…", "home": "BACK TO THE LOBBY…", "operators": "OPERATORS…", "board": "LEADERBOARD…", "story": "THE STORY…", "settings": "SETTINGS…", "how": "HOW IT WORKS…", "stakes": "STAKED NIGHTS…", "layout_editor": "BUTTON LAYOUT…"}
 
+var shown_for := 0.0
 func _process(dt: float) -> void:
 	if visible:
 		phase += dt
+		shown_for += dt
 		spin.queue_redraw()
+		# safety net: whatever happened, never leave the curtain up over a live scene
+		if shown_for > 8.0 and get_tree().current_scene != null:
+			going += 1
+			visible = false
+	else:
+		shown_for = 0.0
 
 func _ready() -> void:
 	layer = 100
+	# keep running when a scene pauses the tree (the in-match menu does): a paused curtain's fade
+	# never finished and left "BACK TO THE LOBBY…" up for good
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	bg = ColorRect.new()
 	bg.color = Color("#020203")
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -62,7 +73,12 @@ func _grab(name: String) -> void:
 	get_tree().quit()
 
 ## close the curtain, change scene behind it, open it after the new scene's first frames
+var going := 0
 func go(path: String) -> void:
+	going += 1
+	var my := going
+	shown_for = 0.0
+	get_tree().paused = false
 	visible = true
 	bg.modulate.a = 1.0
 	rect.modulate.a = 1.0
@@ -75,12 +91,16 @@ func go(path: String) -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	await get_tree().process_frame
+	if my != going:
+		return # a newer go() took over; it opens the curtain
 	var t := create_tween().set_parallel()
+	t.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 	t.tween_property(bg, "modulate:a", 0.0, 0.45)
 	t.tween_property(rect, "modulate:a", 0.0, 0.3)
 	t.tween_property(info, "modulate:a", 0.0, 0.2)
 	await t.finished
-	visible = false
+	if my == going:
+		visible = false
 
 ## Android back: menus go back to the lobby, the lobby asks twice before closing, a night ignores it
 ## (leaving a night is in its own menu, so a stray swipe never drops you out of a match)

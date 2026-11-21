@@ -292,6 +292,17 @@ func show_results(rows: Array) -> void:
 		if r.get("name", "") == "YOU" or (Game.practice and int(r["seat"]) == 0):
 			me_row = r
 	var place := int(me_row.get("place", 0))
+	# the service record (web: game/career.ts)
+	var c: Dictionary = Game.career
+	c["nights"] = int(c["nights"]) + 1
+	c["kills"] = int(c["kills"]) + int(me_row.get("kills", 0))
+	if place == 1:
+		c["wins"] = int(c["wins"]) + 1
+	elif place > 1:
+		c["deaths"] = int(c["deaths"]) + 1
+	if place > 0 and (int(c["best"]) == 0 or place < int(c["best"])):
+		c["best"] = place
+	Game.save()
 	var head := "YOU WON THE NIGHT" if place == 1 else ("YOU PLACED #%d" % place if place > 0 else "NIGHT OVER")
 	v.add_child(UI.label(head, 34, UI.FG if place != 1 else UI.GOLD, UI.display))
 	v.add_child(UI.label("%d kills · %d players" % [int(me_row.get("kills", 0)), rows.size()], 12, UI.DIM, UI.mono))
