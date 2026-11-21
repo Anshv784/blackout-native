@@ -58,6 +58,14 @@ func _ready() -> void:
 				Game.operator = int(a.substr(5))
 				_spawn_op()
 				_render()
+			if a.begins_with("--gun="):
+				Game.gun = int(a.substr(6))
+				op.set_gun(Game.gun)
+			if a.begins_with("--curl="):
+				op.curl.boost = float(a.substr(7))
+			if a.begins_with("--yaw="):
+				spin = float(a.substr(6))
+				op.rotation.y = PI + 0.45 + spin
 			if a.begins_with("--skin="):
 				Game.skins[weapon] = int(a.substr(7))
 				_spawn_gun()
@@ -168,21 +176,14 @@ func _spawn_gun() -> void:
 	for c in gun_holder.get_children():
 		c.queue_free()
 	var g: Node3D = load("res://assets/models/guns/%s.glb" % GUN_FILES[weapon]).instantiate()
-	var box := Soldier._bounds(g, Transform3D.IDENTITY)
-	var longest := maxf(box.size.x, maxf(box.size.y, box.size.z))
-	var real := GunFit.length(GUN_FILES[weapon])
-	# gun space for the skin: real length in metres, centred (same as in the hand)
-	var fit := Transform3D(Basis.from_scale(Vector3.ONE * (real / maxf(longest, 0.0001))), -box.get_center() * (real / maxf(longest, 0.0001)))
-	g.transform = fit
-	var show := Node3D.new()
-	# every gun shown at about the same size on the bench, a pistol a little smaller
-	show.scale = Vector3.ONE * ((0.9 if weapon == 0 else 1.5) / maxf(real, 0.1))
-	show.add_child(g)
-	gun_holder.add_child(show)
+	var fit: Transform3D = Soldier.fit_part(g, weapon)
+	var m: Dictionary = Soldier.GUN_MODELS[weapon]
+	# centre the gun on the stand, every gun about the same size, a pistol a little smaller
+	var k := (0.75 if weapon == 0 else 1.55) / float(m["len"])
+	var mid := Vector3(float(m["rear"]) + float(m["len"]) / 2.0, float(m["y"]), 0)
+	g.transform = Transform3D(Basis.from_scale(Vector3.ONE * k), -mid * k) * fit
+	gun_holder.add_child(g)
 	Look.apply_gun(g, fit, Game.finish, Game.skins[weapon], 1.0)
-	# point the barrel across the screen (the models run along their longest axis)
-	if box.size.z > box.size.x:
-		g.transform = Transform3D(Basis(Vector3.UP, PI / 2), Vector3.ZERO) * fit
 	gun_holder.visible = mode == "guns"
 
 # ------------------------------------------------------------------ ui frame
