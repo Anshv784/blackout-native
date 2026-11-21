@@ -1205,46 +1205,74 @@ func _g_profile() -> void:
 	kicker_l = UI.label("LV %d · %d NIGHTS · DEVNET" % [lv, Game.nights], 11, UI.DIM, UI.mono)
 	v.add_child(kicker_l)
 
-## the slanted menu down the left
+## the menu down the left: picture cards (footage from the game), like a shooter's lobby tiles
 func _g_menu() -> void:
 	var col := VBoxContainer.new()
-	col.position = Vector2(M, 120)
+	col.position = Vector2(M, 124)
 	col.add_theme_constant_override("separation", 10)
 	ui.add_child(col)
+	var op_key: String = ["heraklios", "arissa", "ganfaul", "maria", "medea", "vampire"][Game.operator % 6]
 	var i := 0
-	for it in [["operator", "OPERATOR", "res://scenes/operators.tscn"], ["board", "LEADERBOARD", "res://scenes/board.tscn"], ["quests", "QUESTS", "https://playblackout.fun/#/claim"], ["how", "HOW TO PLAY", "res://scenes/how.tscn"], ["story", "STORY", "res://scenes/story.tscn"]]:
-		var target: String = it[2]
+	for it in [["operator", "OPERATOR", "6 to choose from", "res://assets/menu/op_%s.jpg" % op_key, "res://scenes/operators.tscn"],
+			["board", "LEADERBOARD", "top staked winners", "res://assets/menu/board.jpg", "res://scenes/board.tscn"],
+			["quests", "QUESTS", "claim your rewards", "res://assets/menu/quests.jpg", "https://playblackout.fun/#/claim"],
+			["how", "HOW TO PLAY", "light, sound, the zone", "res://assets/menu/how.jpg", "res://scenes/how.tscn"],
+			["story", "STORY", "watch the cinematic", "res://assets/menu/story.jpg", "res://scenes/story.tscn"]]:
+		var target: String = it[4]
 		var b := Button.new()
 		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(232, 54)
-		b.add_theme_stylebox_override("normal", _slant(Color(0.03, 0.035, 0.055, 0.82), Color(1, 1, 1, 0.08)))
-		b.add_theme_stylebox_override("hover", _slant(Color(0.05, 0.06, 0.09, 0.9), Color(1, 1, 1, 0.14)))
-		b.add_theme_stylebox_override("focus", _slant(Color(0.03, 0.035, 0.055, 0.82), Color(1, 1, 1, 0.08)))
-		b.add_theme_stylebox_override("pressed", _slant(Color(1, 0.82, 0.4, 0.22), UI.GOLD))
+		b.custom_minimum_size = Vector2(300, 66)
+		var nb := UI.box(Color(0.03, 0.035, 0.055, 0.9), Color(1, 1, 1, 0.1), 12, 0)
+		nb.set_border_width_all(1)
+		var pb := UI.box(Color(0.03, 0.035, 0.055, 0.9), UI.GOLD, 12, 0)
+		pb.set_border_width_all(2)
+		for k in ["normal", "hover", "focus"]:
+			b.add_theme_stylebox_override(k, nb)
+		b.add_theme_stylebox_override("pressed", pb)
+		var pic := TextureRect.new()
+		pic.texture = load(it[3])
+		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pic.stretch_mode = TextureRect.STRETCH_SCALE
+		pic.set_anchors_preset(Control.PRESET_FULL_RECT)
+		pic.offset_left = 1
+		pic.offset_top = 1
+		pic.offset_right = -1
+		pic.offset_bottom = -1
+		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var mat := ShaderMaterial.new()
+		mat.shader = load("res://scripts/card_img.gdshader")
+		mat.set_shader_parameter("size", Vector2(298, 64))
+		pic.material = mat
+		b.add_child(pic)
 		var h := HBoxContainer.new()
 		h.set_anchors_preset(Control.PRESET_FULL_RECT)
-		h.offset_left = 18
-		h.add_theme_constant_override("separation", 14)
+		h.offset_left = 14
+		h.add_theme_constant_override("separation", 12)
 		h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(h)
-		var accent := ColorRect.new()
-		accent.color = UI.GOLD
-		accent.custom_minimum_size = Vector2(3, 0)
-		accent.size_flags_vertical = Control.SIZE_FILL
-		h.add_child(accent)
-		var ic := UI.icon(it[0], 22, UI.FG)
-		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		h.add_child(ic)
-		var l := UI.label(it[1], 17, UI.FG, UI.display)
-		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		h.add_child(l)
+		var ib := PanelContainer.new()
+		ib.add_theme_stylebox_override("panel", UI.box(Color(1, 0.82, 0.4, 0.14), Color(1, 0.82, 0.4, 0.4), 10, 8))
+		ib.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		ib.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ib.add_child(UI.icon(it[0], 20, UI.GOLD))
+		h.add_child(ib)
+		var v := VBoxContainer.new()
+		v.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		v.add_theme_constant_override("separation", 0)
+		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		h.add_child(v)
+		var t := UI.label(it[1], 17, UI.FG, UI.display)
+		t.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
+		t.add_theme_constant_override("shadow_offset_y", 2)
+		v.add_child(t)
+		v.add_child(UI.label(it[2], 10, UI.DIM, UI.mono))
 		b.pressed.connect(func():
 			if Settings.haptics: Input.vibrate_handheld(8)
 			if target.begins_with("http"): OS.shell_open(target)
 			else: Curtain.go(target))
 		UI.pressable(b)
 		col.add_child(b)
-		enter_nodes.append([b, -300 - i * 40])
+		enter_nodes.append([b, -340 - i * 40])
 		i += 1
 
 ## right: the mode tabs and a huge slanted PLAY
@@ -1278,14 +1306,24 @@ func _g_play() -> void:
 	tabs.add_theme_constant_override("separation", 6)
 	col.add_child(tabs)
 	mode_btns.clear()
-	for it in [["quick", "QUICK"], ["practice", "PRACTICE"], ["create", "CREATE"], ["friends", "FRIENDS"], ["staked", "STAKED"]]:
+	for it in [["quick", "QUICK", "play"], ["practice", "PRACTICE", "target"], ["create", "CREATE", "room"], ["friends", "FRIENDS", "friends"], ["staked", "STAKED", "stake"]]:
 		var b := Button.new()
 		b.focus_mode = Control.FOCUS_NONE
-		b.text = it[1]
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.custom_minimum_size = Vector2(0, 42)
-		b.add_theme_font_override("font", UI.display)
-		b.add_theme_font_size_override("font_size", 13)
+		b.custom_minimum_size = Vector2(0, 66)
+		var mv := VBoxContainer.new()
+		mv.set_anchors_preset(Control.PRESET_FULL_RECT)
+		mv.alignment = BoxContainer.ALIGNMENT_CENTER
+		mv.add_theme_constant_override("separation", 4)
+		mv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(mv)
+		var mi := UI.icon(it[2], 22, UI.FG)
+		mi.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		mv.add_child(mi)
+		var ml := UI.label(it[1], 11, UI.FG, UI.display)
+		ml.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		mv.add_child(ml)
+		mode_parts[it[0]] = [mi, ml]
 		var id: String = it[0]
 		b.pressed.connect(func():
 			if Settings.haptics: Input.vibrate_handheld(8)
@@ -1352,6 +1390,7 @@ func _g_play() -> void:
 	pulse.tween_property(big_play, "modulate", Color(1, 1, 1), 0.9).set_trans(Tween.TRANS_SINE)
 
 var mode_btns := {}
+var mode_parts := {}
 var big_play: Button
 var play_title: Label
 var play_sub: Label
@@ -1363,11 +1402,13 @@ func _pick_mode(id: String) -> void:
 	for k in mode_btns:
 		var b: Button = mode_btns[k]
 		var on: bool = k == id
-		var sb := _slant(Color(1, 0.82, 0.4, 0.95) if on else Color(0.03, 0.035, 0.055, 0.85), UI.GOLD if on else Color(1, 1, 1, 0.1), 5, 0.18, 6)
+		var sb := UI.box(Color(1, 0.82, 0.4, 0.95) if on else Color(0.03, 0.035, 0.055, 0.88), UI.GOLD if on else Color(1, 1, 1, 0.1), 12, 4)
+		sb.set_border_width_all(1)
 		for st in ["normal", "hover", "focus", "pressed"]:
 			b.add_theme_stylebox_override(st, sb)
-		for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-			b.add_theme_color_override(c, Color("#141006") if on else UI.FG)
+		var ink := Color("#141006") if on else UI.FG
+		(mode_parts[k][0] as Control).modulate = ink if on else Color(1, 1, 1)
+		(mode_parts[k][1] as Label).add_theme_color_override("font_color", ink)
 	play_title.text = "PLAY" if id in ["quick", "practice"] else ("CREATE" if id in ["create", "friends"] else "STAKE")
 	play_sub.text = PLAY_SUBS[id]
 
