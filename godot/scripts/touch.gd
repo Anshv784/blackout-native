@@ -8,8 +8,8 @@ signal look_drag(rel: Vector2)
 ## default spots: centre as a fraction of the screen, base radius in px (at 1x)
 const DEFAULTS := {
 	"fire":   {"x": 0.92, "y": 0.80, "r": 40, "label": "FIRE", "hold": true},
-	"fireL":  {"x": 0.07, "y": 0.42, "r": 30, "label": "FIRE", "hold": true},
-	"scope":  {"x": 0.84, "y": 0.52, "r": 25, "label": "SCOPE"},
+	"fireL":  {"x": 0.08, "y": 0.34, "r": 30, "label": "FIRE", "hold": true},
+	"scope":  {"x": 0.84, "y": 0.52, "r": 25, "label": "SCOPE", "toggle": true},
 	"jump":   {"x": 0.83, "y": 0.90, "r": 24, "label": "JUMP"},
 	"crouch": {"x": 0.83, "y": 0.72, "r": 24, "label": "CROUCH", "toggle": true},
 	"prone":  {"x": 0.76, "y": 0.84, "r": 24, "label": "PRONE", "toggle": true},
@@ -28,7 +28,7 @@ var stick_center := Vector2.ZERO
 var look_touch := -1
 var pressed := {}    # button id -> touch index
 var toggled := {}    # crouch / prone
-var pulse := {}      # tap buttons held for a couple of ticks
+var pulse := {}      # tap buttons: id -> when (ms) the tap stops counting
 var font: Font
 ## layout editor: drag buttons instead of pressing them
 var editing := false
@@ -107,11 +107,10 @@ func _press(id: String) -> void:
 		toggled[id] = not toggled.get(id, false)
 		if id == "prone" and toggled[id]:
 			toggled["crouch"] = false
-	elif not DEFAULTS[id].get("hold", false):
-		pulse[id] = 3
 	else:
-		# a quick tap on a hold button (fire) still counts for a few ticks, like the web's 160 ms
-		pulse[id] = 3
+		# a tap counts for 160 ms (like the web), so the rules see it whatever the tick rate; hold
+		# buttons (fire) also stay down while the finger is on them
+		pulse[id] = Time.get_ticks_msec() + 160
 
 func _move_stick(p: Vector2) -> void:
 	var r := STICK_R * Settings.stick
@@ -128,19 +127,59 @@ func buttons() -> int:
 	for id in toggled:
 		if toggled[id]:
 			b |= BITS[id]
-	for id in pulse:
-		b |= BITS.get(id, 0)
+	var now := Time.get_ticks_msec()
+	for id in pulse.keys():
+		if now >= int(pulse[id]):
+			pulse.erase(id)
+		else:
+			b |= BITS.get(id, 0)
 	return b
 
-## tap buttons stay down for a few ticks so the rules see them
+## kept for the practice loop; taps now expire by time
 func after_tick() -> void:
-	for id in pulse.keys():
-		pulse[id] -= 1
-		if pulse[id] <= 0:
-			pulse.erase(id)
+	pass
 
 func scope_on() -> bool:
-	return pulse.has("scope")
+	return toggled.get("scope", false)
+
+## let go of everything (a menu opened, the app lost focus, the controls were hidden)
+func release_all() -> void:
+	pressed.clear()
+	pulse.clear()
+	stick_touch = -1
+	look_touch = -1
+	stick = Vector2.ZERO
+	queue_redraw()
+
+## a finger lifted anywhere on screen (even over a popup) lets go of whatever it held
+func _input(e: InputEvent) -> void:
+	if editing or not (e is InputEventScreenTouch) or e.pressed:
+		return
+	for id in pressed.keys():
+		if pressed[id] == e.index:
+			pressed.erase(id)
+	if e.index == stick_touch:
+		stick_touch = -1
+		stick = Vector2.ZERO
+	if e.index == look_touch:
+		look_touch = -1
+	queue_redraw()
+
+var had_pulse := false
+func _process(_dt: float) -> void:
+	# taps expire by time: redraw while one is lit and once when it ends, so no button looks stuck
+	var now := Time.get_ticks_msec()
+	for id in pulse.keys():
+		if now >= int(pulse[id]):
+			pulse.erase(id)
+	if not pulse.is_empty() or had_pulse:
+		queue_redraw()
+	had_pulse = not pulse.is_empty()
+
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_WINDOW_FOCUS_OUT, NOTIFICATION_VISIBILITY_CHANGED]:
+		if what != NOTIFICATION_VISIBILITY_CHANGED or not is_visible_in_tree():
+			release_all()
 
 func _draw() -> void:
 	var op := Settings.opacity

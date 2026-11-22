@@ -35,6 +35,8 @@ var buttons := 0
 var emote_at := 0.0      # when you asked for your signature emote (web: EMOTE_MS 4.5 s)
 var seen_emote := {}
 var emote_pick := 0
+var ads_k := 0.0
+var base_fov := 58.0
 var wheel_open := false     # seat -> the emote others were last seen doing
 
 @onready var yard: Node3D = $Yard
@@ -207,7 +209,7 @@ func _read_input() -> void:
 		input_dx = cos(cam_yaw) * -s.y - sin(cam_yaw) * s.x
 		input_dy = sin(cam_yaw) * -s.y + cos(cam_yaw) * s.x
 		buttons |= 1 if int(tk) % 40 < 10 else 0
-	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED: buttons |= 1
+	if not OS.has_feature("mobile") and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED: buttons |= 1
 	if Input.is_key_pressed(KEY_R): buttons |= 2
 	if Input.is_key_pressed(KEY_SHIFT) or touch.sprinting(): buttons |= 4
 	if Input.is_key_pressed(KEY_SPACE): buttons |= 64
@@ -219,6 +221,7 @@ func _read_input() -> void:
 		touch.emote_req = false
 		if not wheel_open and me_body:
 			wheel_open = true
+			touch.release_all()
 			var w := EmoteWheel.open(hud, Game.operator, func(i):
 				emote_pick = i
 				emote_at = Time.get_ticks_msec() / 1000.0
@@ -233,13 +236,14 @@ func _read_input() -> void:
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		look(e.relative)
-	if e is InputEventMouseButton and e.pressed and not DisplayServer.is_touchscreen_available():
+	if e is InputEventMouseButton and e.pressed and not DisplayServer.is_touchscreen_available() and not OS.has_feature("mobile"):
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if e is InputEventKey and e.keycode == KEY_ESCAPE:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 func look(rel: Vector2) -> void:
-	var k := 0.0042 * float(Settings.sens) / 36.0
+	# steadier aim while scoped, like the web
+	var k := 0.0042 * float(Settings.sens) / 36.0 * (1.0 - ads_k * (0.6 if int(cur.get("me", {}).get("weapon", 0)) == 4 else 0.3))
 	cam_yaw += rel.x * k
 	cam_pitch = clampf(cam_pitch + rel.y * k * 0.7 * (-1.0 if Settings.invert_y else 1.0), 0.02, 1.15)
 
@@ -266,10 +270,15 @@ func _process(_dt: float) -> void:
 	# shoulder, chaseDist 5 × 0.62 back, pulled in before a wall, the crosshair dead centre
 	var fx := cos(cam_yaw)
 	var fz := sin(cam_yaw)
-	var shoulder := 0.42
+	# aim down sights (SCOPE): the web's adsK: closer, further over the shoulder, zoomed in
+	var my_weapon := int(cur.get("me", {}).get("weapon", 0))
+	var sniper := my_weapon == 4
+	ads_k += ((1.0 if touch.scope_on() or Input.is_key_pressed(KEY_Z) else 0.0) - ads_k) * (1.0 - pow(0.00005, _dt))
+	cam.fov = base_fov * (1.0 - ads_k * (0.55 if sniper else 0.2))
+	var shoulder := 0.42 + 0.3 * ads_k
 	var tgt := Vector3(me.position.x - fz * shoulder, 1.15 + 4.0 * 0.06, me.position.z + fx * shoulder)
 	var dir := Vector3(fx * cos(cam_pitch), -sin(cam_pitch), fz * cos(cam_pitch))
-	var d := 5.0 * 0.62
+	var d := 5.0 * 0.62 + ((1.8 if sniper else 2.3) - 5.0 * 0.62) * ads_k
 	var steps := int(ceil(d / 0.12))
 	for i in range(1, steps + 1):
 		var tt := float(i) / steps * d
@@ -620,12 +629,14 @@ func _perf(dt: float) -> void:
 
 var map_open := false
 func toggle_map() -> void:
+	touch.release_all()
 	map_open = not map_open
 	if minimap:
 		minimap.set_big(map_open)
 
 var settings_panel: PanelContainer
 func open_settings() -> void:
+	touch.release_all()
 	if settings_panel:
 		settings_panel.queue_free()
 		settings_panel = null
