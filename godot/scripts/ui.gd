@@ -75,8 +75,11 @@ func button(text: String, kind := "ghost", size := 15, on_press := Callable()) -
 		"danger":
 			edge = Color(RED, 0.5)
 			fg = RED
-	for st in ["normal", "hover", "focus", "disabled"]:
+	for st in ["normal", "hover", "focus"]:
 		b.add_theme_stylebox_override(st, box(bg, edge, 14, 18))
+	# disabled: the same shape, dimmed, with readable text (it was gold text on gold)
+	b.add_theme_stylebox_override("disabled", box(Color(bg, bg.a * 0.35), Color(edge, edge.a * 0.5), 14, 18))
+	b.add_theme_color_override("font_disabled_color", Color(fg if kind != "primary" else GOLD, 0.55))
 	b.add_theme_stylebox_override("pressed", box(bg.lightened(0.12) if kind == "primary" else Color("#1a1f2d"), GOLD, 14, 18))
 	for c in ["font_color", "font_hover_color", "font_focus_color"]:
 		b.add_theme_color_override(c, fg)

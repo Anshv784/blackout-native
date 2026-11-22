@@ -122,6 +122,9 @@ func _notification(what: int) -> void:
 			back_armed = now
 			UI.toast(cur, "Press back again to exit")
 		return
+	if path.ends_with("operators.tscn") and Game.room_id >= 0:
+		go("res://scenes/room.tscn")
+		return
 	if path.ends_with("layout_editor.tscn"):
 		go("res://scenes/settings.tscn")
 		return

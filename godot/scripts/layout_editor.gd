@@ -12,7 +12,10 @@ var panel: PanelContainer
 var body: VBoxContainer
 
 func _ready() -> void:
+	# a scene root under the Window isn't sized by anchors: fill the screen explicitly
 	set_anchors_preset(Control.PRESET_FULL_RECT)
+	size = get_viewport_rect().size
+	get_viewport().size_changed.connect(func(): if is_inside_tree(): size = get_viewport_rect().size)
 	var bg := ColorRect.new()
 	bg.color = Color("#0a0c13")
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)

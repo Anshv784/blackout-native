@@ -224,14 +224,14 @@ func _ui() -> void:
 	enter_nodes.append([top, -300])
 	var back := Button.new()
 	back.focus_mode = Control.FOCUS_NONE
-	back.text = "‹  LOBBY"
+	back.text = "‹  ROOM" if Game.room_id >= 0 else "‹  LOBBY"
 	back.custom_minimum_size = Vector2(124, 50)
 	back.add_theme_font_override("font", UI.display)
 	back.add_theme_font_size_override("font_size", 16)
 	for k in ["normal", "hover", "focus"]:
 		back.add_theme_stylebox_override(k, _slant(Color(0.03, 0.035, 0.055, 0.85), Color(1, 1, 1, 0.12)))
 	back.add_theme_stylebox_override("pressed", _slant(Color(1, 0.82, 0.4, 0.25), UI.GOLD))
-	back.pressed.connect(func(): Curtain.go("res://scenes/home.tscn"))
+	back.pressed.connect(func(): Curtain.go("res://scenes/room.tscn" if Game.room_id >= 0 else "res://scenes/home.tscn"))
 	UI.pressable(back)
 	top.add_child(back)
 	for it in [["operator", "OPERATOR", "operator"], ["guns", "GUNSMITH", "target"]]:

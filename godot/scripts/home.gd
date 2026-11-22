@@ -212,7 +212,7 @@ func _top() -> void:
 	top.add_child(wallet)
 	Wallet.changed.connect(func(addr): wallet.text = (" " + addr.substr(0, 4) + "…" + addr.substr(addr.length() - 4)) if addr != "" else " connect wallet")
 	var snd := UI.chip("sound", "", UI.FG, UI.LINE, func():
-		Sfx.volume = 0.0 if Sfx.volume > 0 else 0.8
+		Sfx.volume = 0.0 if Sfx.volume > 0 else maxf(Settings.volume, 0.3)
 		Sfx.ambience(false))
 	top.add_child(snd)
 
@@ -548,7 +548,7 @@ func _m_top() -> void:
 	top.add_child(wallet)
 	Wallet.changed.connect(func(addr): wallet.text = ("  " + addr.substr(0, 4) + "…" + addr.substr(addr.length() - 4)) if addr != "" else "  CONNECT WALLET")
 	top.add_child(_top_chip("sound", "", UI.FG, UI.LINE, func():
-		Sfx.volume = 0.0 if Sfx.volume > 0 else 0.8
+		Sfx.volume = 0.0 if Sfx.volume > 0 else maxf(Settings.volume, 0.3)
 		Sfx.ambience(Sfx.volume > 0)))
 	top.add_child(_top_chip("settings", "", UI.FG, UI.LINE, func(): Curtain.go("res://scenes/settings.tscn")))
 
@@ -948,7 +948,7 @@ func _l_top() -> void:
 	bar.add_child(wallet)
 	Wallet.changed.connect(func(addr): wallet.text = ("  " + addr.substr(0, 4) + "…") if addr != "" else "  WALLET")
 	bar.add_child(_top_chip("sound", "", UI.FG, UI.LINE, func():
-		Sfx.volume = 0.0 if Sfx.volume > 0 else 0.8
+		Sfx.volume = 0.0 if Sfx.volume > 0 else maxf(Settings.volume, 0.3)
 		Sfx.ambience(Sfx.volume > 0)))
 	bar.add_child(_top_chip("settings", "", UI.FG, UI.LINE, func(): Curtain.go("res://scenes/settings.tscn")))
 
@@ -1433,7 +1433,7 @@ func _g_corner() -> void:
 	top.add_child(wallet)
 	Wallet.changed.connect(func(addr): wallet.text = ("  " + addr.substr(0, 4) + "…" + addr.substr(addr.length() - 4)) if addr != "" else "  CONNECT WALLET")
 	for it in [["sound", func():
-			Sfx.volume = 0.0 if Sfx.volume > 0 else 0.8
+			Sfx.volume = 0.0 if Sfx.volume > 0 else maxf(Settings.volume, 0.3)
 			Sfx.ambience(Sfx.volume > 0)], ["settings", func(): Curtain.go("res://scenes/settings.tscn")]]:
 		var b := _top_chip(it[0], "", UI.FG, UI.LINE, it[1])
 		b.add_theme_stylebox_override("normal", _slant(Color(0.03, 0.035, 0.055, 0.85), Color(1, 1, 1, 0.12), 6, 0.16, 12))

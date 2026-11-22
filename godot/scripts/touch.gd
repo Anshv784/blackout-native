@@ -16,7 +16,9 @@ const DEFAULTS := {
 	"reload": {"x": 0.95, "y": 0.52, "r": 24, "label": "RELOAD"},
 	"swap":   {"x": 0.95, "y": 0.36, "r": 24, "label": "SWAP"},
 	"gadget": {"x": 0.75, "y": 0.62, "r": 24, "label": "GADGET", "hold": true},
+	"emote":  {"x": 0.69, "y": 0.92, "r": 22, "label": "EMOTE"},
 }
+var emote_req := false # set when EMOTE is tapped; the night picks it up
 const BITS := {"fire": 1, "fireL": 1, "reload": 2, "gadget": 8, "swap": 16, "crouch": 32, "jump": 64, "prone": 128}
 const STICK_R := 56.0
 
@@ -98,6 +100,9 @@ func _gui_input(e: InputEvent) -> void:
 func _press(id: String) -> void:
 	if Settings.haptics:
 		Input.vibrate_handheld(12)
+	if id == "emote":
+		emote_req = true
+		return
 	if DEFAULTS[id].get("toggle", false):
 		toggled[id] = not toggled.get(id, false)
 		if id == "prone" and toggled[id]:

@@ -190,7 +190,7 @@ func _palm_pos(p: Dictionary) -> Vector3:
 ## rifle in both hands, so the gun is laid along the line from the right palm to the left palm with
 ## its pistol grip in the right palm. The pistol keeps its own two-handed stance, straight ahead.
 func _hold(dt: float) -> void:
-	if gun_root == null or skel == null or palm_r.is_empty() or palm_l.is_empty():
+	if gun_root == null or skel == null or palm_r.is_empty() or palm_l.is_empty() or not is_inside_tree():
 		return
 	var m: Dictionary = GUN_MODELS[gun_id % 8]
 	var r := _palm_pos(palm_r)

@@ -8,7 +8,12 @@ func _ready() -> void:
 	edit.custom_minimum_size = Vector2(0, 58)
 	list.add_child(edit)
 	list.add_child(_slider("Look sensitivity", Settings.sens, 8, 120, 1, func(x): Settings.sens = x; Settings.save()))
+	list.add_child(_slider("Sound volume", Settings.volume * 100.0, 0, 100, 5, func(x):
+		Settings.volume = x / 100.0
+		Sfx.volume = Settings.volume
+		Settings.save()))
 	list.add_child(_toggle("Vibration (hits and buttons)", Settings.haptics, func(on): Settings.haptics = on; Settings.save()))
+	list.add_child(_toggle("Invert vertical look", Settings.invert_y, func(on): Settings.invert_y = on; Settings.save()))
 	list.add_child(UI.label("Session key (this phone): " + Net.pubkey(), 11, UI.DIM, UI.mono))
 	list.add_child(UI.label("Network: Solana devnet · MagicBlock devnet TEE", 11, UI.DIM, UI.mono))
 

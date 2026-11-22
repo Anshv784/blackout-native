@@ -414,7 +414,7 @@ func fade_between(cam: Vector3, target: Vector3, dt: float) -> void:
 	var k := 1.0 - pow(0.0001, dt)
 	for w in walls:
 		var mi: MeshInstance3D = w[0]
-		var blocked: bool = (w[1] as AABB).intersects_segment(cam, target)
+		var blocked: bool = (w[1] as AABB).intersects_segment(cam, target) != null
 		var want := 0.82 if blocked else 0.0
 		if absf(mi.transparency - want) > 0.01:
 			mi.transparency += (want - mi.transparency) * k

@@ -32,6 +32,8 @@ var cam_dist := -1.0
 var input_dx := 0.0
 var input_dy := 0.0
 var buttons := 0
+var emote_at := 0.0      # when you asked for your signature emote (web: EMOTE_MS 4.5 s)
+var seen_emote := {}     # seat -> the emote others were last seen doing
 
 @onready var yard: Node3D = $Yard
 @onready var cam: Camera3D = $Camera3D
@@ -75,6 +77,16 @@ func _ready() -> void:
 	yard.build()
 	me_body = _soldier(maxi(my_seat, 0))
 	me.add_child(me_body)
+	# a faint fill from over your shoulder, so your own operator isn't a black cut-out against
+	# their own flashlight (nobody else sees it: it only lights you)
+	var fill := OmniLight3D.new()
+	fill.position = Vector3(0.6, 2.0, 1.6)
+	fill.light_color = Color("#9fb0d8")
+	fill.light_energy = 0.9
+	fill.omni_range = 3.2
+	fill.omni_attenuation = 1.6
+	fill.shadow_enabled = false
+	me.add_child(fill)
 	ring_for(me, maxi(my_seat, 0))
 	_make_beam()
 	var p: Vector2 = cur["me"]["pos"]
@@ -186,6 +198,19 @@ func _read_input() -> void:
 	if Input.is_key_pressed(KEY_SHIFT) or touch.sprinting(): buttons |= 4
 	if Input.is_key_pressed(KEY_SPACE): buttons |= 64
 	if Input.is_key_pressed(KEY_X): buttons |= 16
+	# your signature emote: everyone who can see you sees it (bits 8-11, like the web), until you
+	# move, fire or throw
+	var tnow := Time.get_ticks_msec() / 1000.0
+	if touch.emote_req or Input.is_key_pressed(KEY_B):
+		touch.emote_req = false
+		if emote_at == 0.0 and me_body:
+			emote_at = tnow
+			me_body.emote(Game.emote)
+	var moving := absf(input_dx) > 0.1 or absf(input_dy) > 0.1
+	if emote_at > 0.0 and (moving or buttons & 1 or buttons & 8 or tnow - emote_at > 4.5):
+		emote_at = 0.0
+	if emote_at > 0.0:
+		buttons |= (Game.emote + 1) << 8
 
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -281,6 +306,11 @@ func _draw_others(t: float) -> void:
 		n.visible = true
 		n.set_gun(int(e["weapon"]))
 		n.animate(get_process_delta_time(), 2 if int(e["flags"]) & 65536 else 0, false, int(e["hp"]) > 0)
+		var em := (int(e["flags"]) >> 12) & 0xf
+		if em != int(seen_emote.get(s, 0)):
+			seen_emote[s] = em
+			if em > 0:
+				n.emote(em - 1)
 	for s in others:
 		if not seen.has(s):
 			others[s].visible = false

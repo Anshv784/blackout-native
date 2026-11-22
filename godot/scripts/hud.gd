@@ -37,11 +37,13 @@ func _ready() -> void:
 	_bottom()
 	_cross()
 	feed_v = VBoxContainer.new()
-	feed_v.anchor_left = 1.0
-	feed_v.anchor_right = 1.0
-	feed_v.offset_left = -300
-	feed_v.offset_right = -14
-	feed_v.offset_top = 184
+	# under the clock, clear of the minimap and the right-hand buttons
+	feed_v.anchor_left = 0.5
+	feed_v.anchor_right = 0.5
+	feed_v.offset_left = -170
+	feed_v.offset_right = 170
+	feed_v.offset_top = 150
+	feed_v.alignment = BoxContainer.ALIGNMENT_BEGIN
 	feed_v.add_theme_constant_override("separation", 3)
 	feed_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(feed_v)
