@@ -94,10 +94,15 @@ func _ready() -> void:
 	_make_tracers()
 	_make_zone()
 	Sfx.ambience(true)
-	if OS.has_feature("mobile"):
-		# phones: no shadows, no bloom (the look holds up without them; the frame rate doesn't)
+	# graphics quality (Settings): render scale everywhere; shadows and glow only on HIGH on phones
+	get_viewport().scaling_3d_scale = Settings.render_scale()
+	if OS.has_feature("mobile") and Settings.quality < 2:
 		$Me/Flashlight.shadow_enabled = false
 		$WorldEnvironment.environment.glow_enabled = false
+	if Settings.show_fps:
+		fps_l = UI.label("", 11, Color("#4dff9a"), UI.mono)
+		fps_l.position = Vector2(14, 120)
+		hud.add_child(fps_l)
 	tree_exiting.connect(func(): Sfx.ambience(false))
 
 const Soldier := preload("res://scripts/soldier.gd")
@@ -559,7 +564,10 @@ func _flash(who: Node3D, k: float) -> void:
 var perf_t := 0.0
 var perf_frames := 0
 var perf_worst := 0.0
+var fps_l: Label
 func _perf(dt: float) -> void:
+	if fps_l and Engine.get_frames_drawn() % 20 == 0:
+		fps_l.text = "%d FPS" % Engine.get_frames_per_second()
 	perf_t += dt
 	perf_frames += 1
 	perf_worst = maxf(perf_worst, dt)

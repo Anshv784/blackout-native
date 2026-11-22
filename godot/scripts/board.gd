@@ -107,7 +107,7 @@ func _left(rows: Array, mine: Dictionary) -> void:
 	var pod := HBoxContainer.new()
 	pod.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	pod.alignment = BoxContainer.ALIGNMENT_CENTER
-	pod.add_theme_constant_override("separation", 10)
+	pod.add_theme_constant_override("separation", 8)
 	left.add_child(pod)
 	for i in [1, 0, 2]:
 		pod.add_child(_pod(i, podium[i] if i < podium.size() else {}, i < podium.size() and mine.has(podium[i]["key"])))
@@ -116,56 +116,93 @@ func _left(rows: Array, mine: Dictionary) -> void:
 		t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		left.add_child(t)
 
+## one place on the podium: the winner standing on a step, the step's height by rank, a medal
+## crest, a soft glow behind first place
 func _pod(i: int, e: Dictionary, me: bool) -> Control:
 	var col: Color = MEDAL[i]
-	var p := PanelContainer.new()
-	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	p.size_flags_vertical = Control.SIZE_SHRINK_END
-	p.custom_minimum_size = Vector2(0, [250, 210, 190][i])
-	var sb := UI.glass(16, 12, Color(col, 0.7 if not e.is_empty() else 0.2), Color(0.03, 0.035, 0.055, 0.9))
-	sb.set_border_width_all(2 if i == 0 else 1)
-	p.add_theme_stylebox_override("panel", sb)
-	var v := VBoxContainer.new()
-	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.add_theme_constant_override("separation", 4)
-	p.add_child(v)
-	var crest := Control.new()
-	crest.custom_minimum_size = Vector2(0, 64 if i == 0 else 54)
 	var dim := e.is_empty()
-	crest.draw.connect(func():
-		var c := Vector2(crest.size.x / 2, crest.size.y / 2)
-		var r := crest.size.y * 0.42
+	var colw := VBoxContainer.new()
+	colw.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	colw.alignment = BoxContainer.ALIGNMENT_END
+	colw.add_theme_constant_override("separation", 0)
+	# the winner: crest, name, numbers
+	var top := Control.new()
+	top.custom_minimum_size = Vector2(0, 140 if i == 0 else 122)
+	var t0 := Time.get_ticks_msec()
+	top.draw.connect(func():
+		var w := top.size.x
+		var c := Vector2(w / 2, 46 if i == 0 else 40)
+		if i == 0 and not dim:
+			# a slow pulsing glow behind the champion
+			var k := 0.5 + 0.5 * sin((Time.get_ticks_msec() - t0) / 700.0)
+			for r in [70, 52, 36]:
+				top.draw_circle(c, r, Color(col, (0.05 + 0.04 * k) * (70.0 / r) * 0.5))
+		var r := 34.0 if i == 0 else 28.0
 		var cc := Color(col, 0.35) if dim else col
-		# a medal: a shield-ish hexagon with the rank inside
 		var pts := PackedVector2Array()
-		for k in 6:
-			var a := -PI / 2 + k * TAU / 6
+		for k2 in 6:
+			var a := -PI / 2 + k2 * TAU / 6
 			pts.append(c + Vector2(cos(a), sin(a)) * r)
-		crest.draw_colored_polygon(pts, Color(cc, 0.16))
+		top.draw_colored_polygon(pts, Color(cc, 0.22))
 		pts.append(pts[0])
-		crest.draw_polyline(pts, cc, 2.5, true)
+		top.draw_polyline(pts, cc, 3.0, true)
+		if i == 0 and not dim:
+			# a little crown over first place
+			var cr := PackedVector2Array([c + Vector2(-16, -r - 6), c + Vector2(-16, -r - 20), c + Vector2(-8, -r - 12), c + Vector2(0, -r - 24), c + Vector2(8, -r - 12), c + Vector2(16, -r - 20), c + Vector2(16, -r - 6)])
+			top.draw_colored_polygon(cr, col)
 		var t: String = ["I", "II", "III"][i]
-		var fs := 24 if i == 0 else 20
-		var w := UI.display.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		crest.draw_string(UI.display, c + Vector2(-w / 2, fs * 0.36), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, cc))
-	v.add_child(crest)
-	var nm := UI.label("?" if dim else _name(e), 16 if i == 0 else 14, UI.FG if not dim else UI.DIM, UI.display)
-	nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	nm.clip_text = true
-	v.add_child(nm)
-	var k := UI.label("unclaimed" if dim else short(e["key"]), 10, UI.DIM, UI.mono)
-	k.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(k)
-	if not dim:
-		var st := UI.label("%d %s · %.2f SOL" % [int(e["wins"]), "win" if int(e["wins"]) == 1 else "wins", float(e["earned"]) / 1e9], 12, col, UI.mono)
-		st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		v.add_child(st)
+		var fs := 28 if i == 0 else 22
+		var tw := UI.display.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		top.draw_string(UI.display, c + Vector2(-tw / 2, fs * 0.36), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, cc)
+		var nm := "?" if dim else _name(e)
+		var nfs := 18 if i == 0 else 15
+		var nw := minf(UI.display.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, nfs).x, w - 8)
+		top.draw_string(UI.display, Vector2((w - nw) / 2, c.y + r + 26), nm, HORIZONTAL_ALIGNMENT_LEFT, w - 8, nfs, UI.FG if not dim else UI.DIM)
+		var sub := "unclaimed" if dim else short(e["key"])
+		var sw := UI.mono.get_string_size(sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+		top.draw_string(UI.mono, Vector2((w - sw) / 2, c.y + r + 44), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, UI.DIM))
+	if i == 0 and not dim:
+		var tw2 := create_tween().set_loops()
+		tw2.tween_callback(top.queue_redraw).set_delay(0.05)
+		top.tree_exiting.connect(func(): tw2.kill())
+	colw.add_child(top)
 	if me:
 		var y := UI.label("YOU", 11, Color("#141006"), UI.display)
 		y.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		y.add_theme_stylebox_override("normal", UI.box(UI.GOLD, Color(0, 0, 0, 0), 4, 2))
-		v.add_child(y)
-	return p
+		y.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		colw.add_child(y)
+	# the step
+	var step := PanelContainer.new()
+	step.custom_minimum_size = Vector2(0, [118, 92, 76][i])
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(col, 0.16 if not dim else 0.05)
+	sb.border_color = Color(col, 0.8 if not dim else 0.25)
+	sb.border_width_top = 3
+	sb.border_width_left = 1
+	sb.border_width_right = 1
+	sb.corner_radius_top_left = 10
+	sb.corner_radius_top_right = 10
+	sb.content_margin_top = 10
+	sb.content_margin_left = 8
+	sb.content_margin_right = 8
+	step.add_theme_stylebox_override("panel", sb)
+	var sv := VBoxContainer.new()
+	sv.add_theme_constant_override("separation", 2)
+	step.add_child(sv)
+	var rank := UI.label(str(i + 1), 40 if i == 0 else 32, Color(col, 0.9 if not dim else 0.3), UI.display)
+	rank.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sv.add_child(rank)
+	if not dim:
+		var wins := int(e["wins"])
+		var st := UI.label("%d %s" % [wins, "WIN" if wins == 1 else "WINS"], 12, UI.FG, UI.mono)
+		st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		sv.add_child(st)
+		var sol := UI.label("%.2f SOL" % (float(e["earned"]) / 1e9), 13, col, UI.display)
+		sol.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		sv.add_child(sol)
+	colw.add_child(step)
+	return colw
 
 # ------------------------------------------------------------------ right: the table
 

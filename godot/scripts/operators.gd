@@ -19,7 +19,7 @@ const ROSTER := [
 ]
 const GUN_FILES := ["pistol", "smg", "shotgun", "rifle", "sniper", "rifle", "lmg", "crossbow"]
 const M := 28
-const PANEL_W := 540
+const PANEL_W := 490
 
 var mode := "operator"
 var tab := "operator"
@@ -43,6 +43,7 @@ var body: VBoxContainer
 var footer: VBoxContainer
 var mode_btns := {}
 var enter_nodes: Array = []
+var stand_parts: Array = [] # the plate and ring: only under the operator, not under a gun
 
 func _ready() -> void:
 	weapon = Game.gun
@@ -142,6 +143,7 @@ func _stage() -> void:
 	plate.material_override = pm
 	plate.position.y = -0.05
 	add_child(plate)
+	stand_parts.append(plate)
 	var ring := MeshInstance3D.new()
 	var tm := TorusMesh.new()
 	tm.inner_radius = 0.75
@@ -154,6 +156,7 @@ func _stage() -> void:
 	rm.albedo_color = Color(1, 0.82, 0.4)
 	ring.material_override = rm
 	add_child(ring)
+	stand_parts.append(ring)
 	gun_holder = Node3D.new()
 	gun_holder.position = Vector3(0, 1.15, 0)
 	add_child(gun_holder)
@@ -180,7 +183,7 @@ func _spawn_gun() -> void:
 	var fit: Transform3D = Soldier.fit_part(g, weapon)
 	var m: Dictionary = Soldier.GUN_MODELS[weapon]
 	# centre the gun on the stand, every gun about the same size, a pistol a little smaller
-	var k := (0.75 if weapon == 0 else 1.55) / float(m["len"])
+	var k := (0.7 if weapon == 0 else 1.25) / float(m["len"])
 	var mid := Vector3(float(m["rear"]) + float(m["len"]) / 2.0, float(m["y"]), 0)
 	g.transform = Transform3D(Basis.from_scale(Vector3.ONE * k), -mid * k) * fit
 	gun_holder.add_child(g)
@@ -310,6 +313,8 @@ func _set_mode(m: String) -> void:
 		skin_group = Look.SKINS[Game.skins[weapon]][3]
 		_spawn_gun()
 	gun_holder.visible = m == "guns"
+	for sp in stand_parts:
+		sp.visible = m == "operator"
 	_set_tab("operator" if m == "operator" else "armory")
 
 func _set_tab(tb: String) -> void:
@@ -467,39 +472,59 @@ func _render_left() -> void:
 		_service_record()
 	else:
 		var gi: Array = Look.GUN_INFO[weapon]
-		_title("GUNSMITH", Look.WEAPON_NAME[weapon], "%s · %s" % [gi[0].to_upper(), gi[5]])
-		_gap(14)
-		for st in [["DAMAGE", float(gi[1]), 80.0], ["FIRE RATE", 30.0 / float(gi[2]), 15.0], ["MAGAZINE", float(gi[3]), 60.0], ["RANGE", float(gi[4]), 26.0]]:
-			var row := HBoxContainer.new()
-			row.add_theme_constant_override("separation", 12)
-			var l := UI.label(st[0], 11, UI.DIM, UI.mono)
-			l.custom_minimum_size = Vector2(96, 0)
-			row.add_child(l)
+		_title("GUNSMITH · " + String(gi[0]).to_upper(), Look.WEAPON_NAME[weapon], String(gi[5]))
+		_gap(12)
+		# the numbers, on a card, each with its value
+		var card := PanelContainer.new()
+		card.add_theme_stylebox_override("panel", UI.glass(14, 14, UI.LINE, Color(0.03, 0.035, 0.055, 0.8)))
+		card.custom_minimum_size = Vector2(330, 0)
+		card.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		left_box.add_child(card)
+		var cv := VBoxContainer.new()
+		cv.add_theme_constant_override("separation", 10)
+		card.add_child(cv)
+		for st in [["DAMAGE", float(gi[1]), 80.0, str(gi[1])], ["FIRE RATE", 30.0 / float(gi[2]), 15.0, "%.1f/s" % (20.0 / float(gi[2]))], ["MAGAZINE", float(gi[3]), 60.0, str(gi[3])], ["RANGE", float(gi[4]), 26.0, "%d m" % int(gi[4])]]:
+			var row := VBoxContainer.new()
+			row.add_theme_constant_override("separation", 4)
+			var top := HBoxContainer.new()
+			var l := UI.label(st[0], 10, UI.DIM, UI.mono)
+			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			top.add_child(l)
+			top.add_child(UI.label(st[3], 13, UI.FG, UI.display))
+			row.add_child(top)
 			var track := Panel.new()
-			track.custom_minimum_size = Vector2(240, 8)
-			track.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			track.add_theme_stylebox_override("panel", UI.box(Color(1, 1, 1, 0.1), Color(0, 0, 0, 0), 4, 0))
+			track.custom_minimum_size = Vector2(0, 6)
+			track.add_theme_stylebox_override("panel", UI.box(Color(1, 1, 1, 0.08), Color(0, 0, 0, 0), 3, 0))
 			row.add_child(track)
 			var fill := Panel.new()
-			fill.add_theme_stylebox_override("panel", UI.box(UI.GOLD, Color(0, 0, 0, 0), 4, 0))
+			fill.add_theme_stylebox_override("panel", UI.box(UI.GOLD, Color(0, 0, 0, 0), 3, 0))
 			fill.anchor_bottom = 1.0
 			fill.anchor_right = clampf(st[1] / st[2], 0.06, 1.0)
 			track.add_child(fill)
-			left_box.add_child(row)
-			_gap(6)
-		_gap(8)
-		var fin: Array = Look.FINISHES[Game.finish]
-		var sk: Array = Look.SKINS[Game.skins[weapon]]
-		left_box.add_child(UI.label("FINISH  %s" % fin[0].to_upper(), 12, UI.FG, UI.mono))
-		left_box.add_child(UI.label("SKIN    %s" % sk[1].to_upper(), 12, UI.GOLD if Game.skins[weapon] > 0 else UI.FG, UI.mono))
-		_gap(8)
-		var hint := UI.label("Drag the gun to turn it", 12, UI.DIM, UI.body)
-		left_box.add_child(hint)
+			cv.add_child(row)
+		_gap(12)
+		# what it's wearing, as two chips
+		var chips := HBoxContainer.new()
+		chips.add_theme_constant_override("separation", 8)
+		left_box.add_child(chips)
+		for c in [["FINISH", Look.FINISHES[Game.finish][0], Color(Look.FINISHES[Game.finish][1]) if Game.finish > 0 else Color("#8a909c")], ["SKIN", Look.SKINS[Game.skins[weapon]][1], UI.GOLD if Game.skins[weapon] > 0 else UI.DIM]]:
+			var p := PanelContainer.new()
+			p.add_theme_stylebox_override("panel", UI.box(Color(0.03, 0.035, 0.055, 0.8), Color(c[2], 0.5), 20, 8))
+			var h := HBoxContainer.new()
+			h.add_theme_constant_override("separation", 8)
+			p.add_child(h)
+			var dot := Panel.new()
+			dot.custom_minimum_size = Vector2(12, 12)
+			dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			dot.add_theme_stylebox_override("panel", UI.box(c[2], Color(0, 0, 0, 0), 6, 0))
+			h.add_child(dot)
+			h.add_child(UI.label("%s  %s" % [c[0], String(c[1]).to_upper()], 11, UI.FG, UI.mono))
+			chips.add_child(p)
 
 func _title(kicker: String, title: String, sub: String) -> void:
 	kicker_l = UI.label(kicker.to_upper(), 12, UI.GOLD, UI.mono)
 	left_box.add_child(kicker_l)
-	name_l = UI.label(title, 64, UI.FG, UI.display)
+	name_l = UI.label(title, 64 if mode == "operator" else 54, UI.FG, UI.display)
 	name_l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
 	name_l.add_theme_constant_override("shadow_offset_y", 4)
 	left_box.add_child(name_l)
@@ -726,10 +751,14 @@ func _tab_skin() -> void:
 		g.add_child(_tile(sw, k[1].to_upper(), k[2], i == cur, 126, func():
 			Game.skins[weapon] = ii
 			Game.save()
+			await _busy("APPLYING " + Look.SKINS[ii][1].to_upper() + "…")
 			_spawn_gun()
 			if weapon == Game.gun:
 				_spawn_op()
-			_render()))
+			_render()
+			await get_tree().process_frame
+			await get_tree().process_frame
+			_busy_done()))
 	var all_same := true
 	for v in Game.skins:
 		if v != cur:
@@ -760,6 +789,52 @@ func _tab_skin() -> void:
 		UI.toast(ui, Look.SKINS[cur][1] + " on every gun"))
 	UI.pressable(put)
 	footer.add_child(put)
+
+# ------------------------------------------------------------------ the little loader
+
+var busy_box: Control
+
+## show a small spinner card on the stand and make sure it is on screen before the work starts
+func _busy(text: String) -> void:
+	_busy_done()
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", UI.glass(14, 12, Color(UI.GOLD, 0.5), Color(0.03, 0.035, 0.055, 0.92)))
+	p.anchor_left = 0.5
+	p.anchor_right = 0.5
+	p.anchor_top = 1.0
+	p.anchor_bottom = 1.0
+	p.offset_left = -330
+	p.offset_right = -70
+	p.offset_top = -86
+	p.offset_bottom = -34
+	ui.add_child(p)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 12)
+	p.add_child(h)
+	var sp := Control.new()
+	sp.custom_minimum_size = Vector2(24, 24)
+	sp.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var t0 := Time.get_ticks_msec()
+	sp.draw.connect(func():
+		var a := (Time.get_ticks_msec() - t0) / 1000.0 * 6.0
+		sp.draw_arc(Vector2(12, 12), 9, 0, TAU, 24, Color(1, 1, 1, 0.15), 2.5, true)
+		sp.draw_arc(Vector2(12, 12), 9, a, a + 1.8, 20, UI.GOLD, 2.5, true))
+	sp.process_mode = Node.PROCESS_MODE_ALWAYS
+	h.add_child(sp)
+	var l := UI.label(text, 13, UI.FG, UI.display)
+	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(l)
+	busy_box = p
+	var tw := create_tween().set_loops()
+	tw.tween_callback(sp.queue_redraw).set_delay(0.03)
+	p.tree_exiting.connect(func(): tw.kill())
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+func _busy_done() -> void:
+	if busy_box:
+		busy_box.queue_free()
+		busy_box = null
 
 # ------------------------------------------------------------------ motion
 
@@ -792,7 +867,7 @@ func _unhandled_input(e: InputEvent) -> void:
 func _process(dt: float) -> void:
 	t += dt
 	# the stand sits in the gap between the left column and the kit panel
-	var x := 0.42 if mode == "operator" else 0.33
+	var x := 0.42 if mode == "operator" else 0.25
 	if mode == "operator":
 		cam.position = Vector3(x + sin(t * 0.3) * 0.06, 1.45, 5.6)
 		cam.look_at(Vector3(x, 0.95, 0))

@@ -70,7 +70,7 @@ func ambience(on: bool) -> void:
 		if s is AudioStreamMP3:
 			s.loop = true
 		p.stream = s
-		p.volume_db = linear_to_db(float(a[1]) * volume)
+		p.volume_db = linear_to_db(maxf(0.0001, float(a[1]) * volume * Settings.amb_vol))
 		add_child(p)
 		p.play()
 		amb.append(p)

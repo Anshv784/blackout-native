@@ -82,7 +82,7 @@ static func apply_gun(gun: Node3D, fit: Transform3D, finish: int, skin: int, glo
 				sm.set_shader_parameter("to_gun", Projection(fit * rel))
 				var tv := Color(1, 1, 1).lerp(ftint, 0.6) * 1.05 if has_tint else Color(1, 1, 1)
 				sm.set_shader_parameter("tint", Vector3(tv.r, tv.g, tv.b))
-				sm.set_shader_parameter("glow", glow)
+				sm.set_shader_parameter("skin_glow", glow)
 				sm.set_shader_parameter("relief", 1.4 if glow >= 1.0 else 1.0)
 				mi.set_surface_override_material(s, sm)
 			elif std:

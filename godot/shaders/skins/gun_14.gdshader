@@ -9,7 +9,7 @@ uniform float base_rough = 0.5;
 uniform float base_metal = 0.3;
 uniform mat4 to_gun;
 uniform vec3 tint = vec3(1.0);
-uniform float glow = 1.0;
+uniform float skin_glow = 1.0;
 uniform float relief = 1.4;
 varying vec3 skp;
 varying vec3 skn;
@@ -33,5 +33,5 @@ void fragment() {
 	ALBEDO = sc * detail * tint;
 	ROUGHNESS = sr;
 	METALLIC = sm;
-	EMISSION = se * glow;
+	EMISSION = se * skin_glow;
 }

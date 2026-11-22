@@ -68,7 +68,11 @@ func _ready() -> void:
 			_grab(a.substr(7))
 
 func _grab(name: String) -> void:
-	await get_tree().create_timer(4.0).timeout
+	var wait := 4.0
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--grabwait="):
+			wait = float(a.substr(11))
+	await get_tree().create_timer(wait).timeout
 	get_viewport().get_texture().get_image().save_png("user://grab_%s.png" % name)
 	get_tree().quit()
 

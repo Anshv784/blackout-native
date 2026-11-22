@@ -41,6 +41,39 @@ var started := false
 var phase := 0.0
 var tip_t := 0.0
 var held := []
+const WARM := 28 # one step per skin
+var warm_vp: SubViewport
+var warm_mesh: MeshInstance3D
+var warm_swatch: ColorRect
+
+## draw skin `i` once: on a small mesh in a 32x32 viewport (the gun shader) and as a 4x4 swatch
+func _warm(i: int) -> void:
+	if warm_vp == null:
+		warm_vp = SubViewport.new()
+		warm_vp.size = Vector2i(32, 32)
+		warm_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		add_child(warm_vp)
+		var cam := Camera3D.new()
+		cam.position = Vector3(0, 0, 2)
+		warm_vp.add_child(cam)
+		var light := DirectionalLight3D.new()
+		warm_vp.add_child(light)
+		warm_mesh = MeshInstance3D.new()
+		warm_mesh.mesh = BoxMesh.new()
+		warm_vp.add_child(warm_mesh)
+		warm_swatch = ColorRect.new()
+		warm_swatch.size = Vector2(4, 4)
+		warm_swatch.position = Vector2(-10, -10)
+		warm_swatch.modulate.a = 0.01
+		add_child(warm_swatch)
+	if i == 0:
+		return
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/skins/gun_%d.gdshader" % i)
+	warm_mesh.material_override = m
+	var sm := ShaderMaterial.new()
+	sm.shader = load("res://shaders/skins/swatch_%d.gdshader" % i)
+	warm_swatch.material = sm
 const BAR_H := 6.0
 
 func _ready() -> void:
@@ -208,12 +241,24 @@ func _process(dt: float) -> void:
 	pct.text = "%d%%" % int(round(shown * 100.0))
 	if not started:
 		return
+	var total := PRELOAD.size() + WARM
 	if next_i < PRELOAD.size():
 		what.text = "LOADING " + PRELOAD[next_i][1] + "…"
 		held.append(load(PRELOAD[next_i][0]))
 		next_i += 1
-		target = float(next_i) / PRELOAD.size()
+		target = float(next_i) / total
 		return
+	# gun skins are shaders the phone compiles the first time they're drawn: draw each one once
+	# here (tiny, off to the side) so picking a skin later is instant
+	if next_i < total:
+		what.text = "PREPARING GUN SKINS…"
+		_warm(next_i - PRELOAD.size())
+		next_i += 1
+		target = float(next_i) / total
+		return
+	if warm_vp:
+		warm_vp.queue_free()
+		warm_vp = null
 	if shown < 0.985:
 		return
 	started = false
