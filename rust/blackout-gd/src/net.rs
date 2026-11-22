@@ -26,6 +26,7 @@ enum Data {
     Rooms(Vec<(u64, Option<Room>)>),
     Slot(u64),
     Board(Vec<u8>),
+    Prize(Vec<u8>),
     Balance(u64),
     Text(String),
 }
@@ -254,6 +255,7 @@ impl NetCore {
             }
             "slot" => self.spawn(|s| s.tee()?.0.slot().map(Data::Slot)),
             "board" => self.spawn(|s| s.base.account(&ix::board_pda()).map(|d| Data::Board(d.unwrap_or_default()))),
+            "prize" => self.spawn(|s| s.base.account(&ix::prize_pda()).map(|d| Data::Prize(d.unwrap_or_default()))),
             "balance" => self.spawn(move |s| s.base.balance(&me).map(Data::Balance)),
             // a staked seat's ticket: [room, wallet]. Returns JSON {match, have} when this key
             // already holds the ticket, or {match, tx} with a transaction for the wallet to sign
@@ -393,6 +395,7 @@ impl NetCore {
                                 Data::Balance(b) => (b as i64).to_variant(),
                                 Data::Text(t) => t.to_variant(),
                                 Data::Board(b) => convert::board(&b).to_variant(),
+                                Data::Prize(b) => convert::prize(&b).to_variant(),
                                 Data::Rooms(rs) => {
                                     let mut arr = VarArray::new();
                                     for (id, r) in rs {

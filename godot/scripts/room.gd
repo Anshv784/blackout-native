@@ -71,6 +71,20 @@ func _ready() -> void:
 			get_viewport().get_texture().get_image().save_png("user://room_%s.png" % what)
 			get_tree().quit()
 			return
+	if "--e2e" in OS.get_cmdline_user_args():
+		await get_tree().create_timer(3.0).timeout
+		print("E2E room ", Game.room_id, " status ", room.get("status"), " host ", _is_host(room))
+		if Engine.has_meta("e2e_back"):
+			get_viewport().get_texture().get_image().save_png("user://e2e_room_after.png")
+			print("E2E back in the room: done")
+			get_tree().quit()
+			return
+		get_viewport().get_texture().get_image().save_png("user://e2e_room.png")
+		if _is_host(room) or _lobby_left(room) == 0:
+			_send(["start", Game.room_id, int(room["max_players"])])
+		else:
+			_send(["ask_start", Game.room_id])
+		return
 	if "--lobby-shot" in OS.get_cmdline_user_args() or "--online-test" in OS.get_cmdline_user_args():
 		await get_tree().create_timer(5.0).timeout
 		get_viewport().get_texture().get_image().save_png("user://lobby.png")

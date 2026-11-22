@@ -10,6 +10,11 @@ const NOUN := ["FOX", "MOTH", "OWL", "LYNX", "CROW", "VIPER", "WOLF", "HARE", "R
 var left: VBoxContainer
 var table: VBoxContainer
 var foot: HBoxContainer
+var daily: VBoxContainer
+var all_row: Control
+var tab_btns := {}
+var daily_loaded := false
+const PRIZE_MIN_GAMES := 3
 
 ## the web's aliasFor: a stable callsign from a key (FNV-1a)
 static func alias_for(key: String) -> String:
@@ -23,6 +28,14 @@ static func short(k: String) -> String:
 
 func _ready() -> void:
 	var v := Screen.frame(self, "LEADERBOARD", "STAKED NIGHTS ONLY · HUMANS ONLY · SETTLED ON SOLANA (DEVNET)")
+	# two boards: all-time staked winners, and today's prize at the 0.05 SOL table
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 8)
+	v.add_child(tabs)
+	daily = VBoxContainer.new()
+	daily.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	daily.add_theme_constant_override("separation", 10)
+	daily.visible = false
 	var row := HBoxContainer.new()
 	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	row.add_theme_constant_override("separation", 18)
@@ -48,6 +61,21 @@ func _ready() -> void:
 	sc.add_child(table)
 	foot = HBoxContainer.new()
 	foot.add_theme_constant_override("separation", 14)
+	v.add_child(daily)
+	all_row = row
+	for it in [["all", "ALL TIME"], ["daily", "TODAY'S PRIZE"]]:
+		var b := Button.new()
+		b.focus_mode = Control.FOCUS_NONE
+		b.text = it[1]
+		b.custom_minimum_size = Vector2(200, 44)
+		b.add_theme_font_override("font", UI.display)
+		b.add_theme_font_size_override("font_size", 15)
+		var id: String = it[0]
+		b.pressed.connect(func(): _tab(id))
+		UI.pressable(b)
+		tabs.add_child(b)
+		tab_btns[id] = b
+	_tab("daily" if "--daily" in OS.get_cmdline_user_args() else "all")
 	v.add_child(foot)
 	var loading := UI.label("Reading the board from Solana…", 14, UI.DIM)
 	table.add_child(loading)
@@ -290,3 +318,113 @@ func _foot(rows: Array, my_idx: int) -> void:
 		Curtain.go("res://scenes/stakes.tscn" if my_idx < 0 else "res://scenes/home.tscn"))
 	b.custom_minimum_size = Vector2(260, 50)
 	foot.add_child(b)
+
+# ------------------------------------------------------------------ today's prize
+
+func _tab(id: String) -> void:
+	for k in tab_btns:
+		var on: bool = k == id
+		var b: Button = tab_btns[k]
+		var sb := UI.box(Color(1, 0.82, 0.4, 0.95) if on else Color(0.03, 0.035, 0.055, 0.85), UI.GOLD if on else Color(1, 1, 1, 0.12), 6, 8)
+		sb.skew = Vector2(0.16, 0)
+		sb.set_border_width_all(1)
+		for st in ["normal", "hover", "focus", "pressed"]:
+			b.add_theme_stylebox_override(st, sb)
+		for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+			b.add_theme_color_override(c, Color("#141006") if on else UI.FG)
+	all_row.visible = id == "all"
+	foot.visible = id == "all"
+	daily.visible = id == "daily"
+	if id == "daily" and not daily_loaded:
+		daily_loaded = true
+		_load_daily()
+
+func _load_daily() -> void:
+	daily.add_child(UI.label("Reading today's prize from Solana…", 14, UI.DIM))
+	var r: Array = await Net.req("prize", [])
+	if not is_inside_tree():
+		return
+	for c in daily.get_children():
+		c.queue_free()
+	if not r[0]:
+		daily.add_child(UI.label("Couldn't reach Solana devnet. Try again in a moment.", 14, UI.RED))
+		return
+	var p: Dictionary = r[1]
+	var today := int(Time.get_unix_time_from_system()) / 86400
+	var is_today := int(p.get("day", 0)) == today
+	var pot := float(p.get("pot", 0)) / 1e9 if is_today else 0.0
+	var left := 86400 - int(Time.get_unix_time_from_system()) % 86400
+	# the header: the pot, the rules, the clock
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 16)
+	daily.add_child(head)
+	var hp := PanelContainer.new()
+	hp.add_theme_stylebox_override("panel", UI.glass(16, 18, Color(UI.GOLD, 0.5), Color(0.06, 0.055, 0.04, 0.9)))
+	head.add_child(hp)
+	var hv := VBoxContainer.new()
+	hv.add_theme_constant_override("separation", 0)
+	hp.add_child(hv)
+	hv.add_child(UI.label("TODAY'S PRIZE", 11, UI.GOLD, UI.mono))
+	hv.add_child(UI.label("%s SOL" % ("%.3f" % pot if pot > 0 else "0"), 40, UI.GOLD, UI.display))
+	var rules := VBoxContainer.new()
+	rules.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rules.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	rules.add_theme_constant_override("separation", 4)
+	head.add_child(rules)
+	rules.add_child(UI.label("THE 0.05 SOL TABLE · %d NIGHTS TO QUALIFY · RESETS IN %dH %dM" % [PRIZE_MIN_GAMES, left / 3600, (left % 3600) / 60], 12, UI.FG, UI.mono))
+	var rl := UI.label("Whoever beats the most different players today takes the pot. Net profit breaks ties.", 13, UI.DIM, UI.body)
+	rl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	rules.add_child(rl)
+	if float(p.get("last_prize", 0)) > 0:
+		var lw: String = p["last_winner"]
+		rules.add_child(UI.label("Yesterday: %s took %.3f SOL%s" % [alias_for(lw), float(p["last_prize"]) / 1e9, " · paid" if p.get("last_claimed", false) else " · waiting to be claimed"], 12, UI.GOLD, UI.mono))
+	# the table
+	var tp := PanelContainer.new()
+	tp.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	daily.add_child(tp)
+	var tv := VBoxContainer.new()
+	tv.add_theme_constant_override("separation", 4)
+	tp.add_child(tv)
+	var hh := HBoxContainer.new()
+	hh.add_theme_constant_override("separation", 10)
+	var cols := [["#", 44], ["SURVIVOR", -1], ["BEATEN", 90], ["NIGHTS", 110], ["NET", 100], ["WON", 90]]
+	for c in cols:
+		hh.add_child(_cell(c[0], c[1], 10, UI.DIM, UI.mono, HORIZONTAL_ALIGNMENT_LEFT if c[0] == "#" else HORIZONTAL_ALIGNMENT_RIGHT))
+	var pad := MarginContainer.new()
+	pad.add_theme_constant_override("margin_left", 12)
+	pad.add_theme_constant_override("margin_right", 12)
+	pad.add_child(hh)
+	tv.add_child(pad)
+	var es: Array = p.get("entries", []) if is_today else []
+	es.sort_custom(func(a, b):
+		var qa := int(a["games"]) >= PRIZE_MIN_GAMES
+		var qb := int(b["games"]) >= PRIZE_MIN_GAMES
+		if qa != qb: return qa
+		if int(a["beaten"]) != int(b["beaten"]): return int(a["beaten"]) > int(b["beaten"])
+		return int(a["profit"]) > int(b["profit"]))
+	if es.is_empty():
+		var e := UI.label("Nobody has played the 0.05 SOL table today yet. Play %d nights there to get on this board." % PRIZE_MIN_GAMES, 14, UI.DIM)
+		e.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		tv.add_child(e)
+	var mine := {Net.pubkey(): true}
+	if Wallet.address != "":
+		mine[Wallet.address] = true
+	for i in mini(10, es.size()):
+		var e: Dictionary = es[i]
+		var ok := int(e["games"]) >= PRIZE_MIN_GAMES
+		var me := mine.has(e["key"])
+		var row := PanelContainer.new()
+		row.custom_minimum_size = Vector2(0, 50)
+		row.add_theme_stylebox_override("panel", UI.box(Color(1, 0.82, 0.4, 0.1) if me else Color(1, 1, 1, 0.035), Color(UI.GOLD, 0.6) if me else Color(0, 0, 0, 0), 10, 10))
+		row.modulate.a = 1.0 if ok else 0.55
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 10)
+		row.add_child(h)
+		h.add_child(_cell(str(i + 1), 44, 18, MEDAL[i] if i < 3 and ok else UI.DIM, UI.display, HORIZONTAL_ALIGNMENT_LEFT))
+		h.add_child(_cell(alias_for(e["key"]) + ("  YOU" if me else ""), -1, 15, UI.GOLD if me else UI.FG, UI.semi))
+		h.add_child(_cell(str(int(e["beaten"])), 90, 16, UI.GOLD, UI.display))
+		h.add_child(_cell("●".repeat(mini(int(e["games"]), PRIZE_MIN_GAMES)) + "○".repeat(maxi(0, PRIZE_MIN_GAMES - int(e["games"]))) + (" +%d" % (int(e["games"]) - PRIZE_MIN_GAMES) if int(e["games"]) > PRIZE_MIN_GAMES else ""), 110, 13, UI.FG, UI.mono))
+		var pr := float(e["profit"]) / 1e9
+		h.add_child(_cell(("+" if pr > 0 else "") + "%.3f" % pr, 100, 14, Color("#4dff9a") if pr > 0 else (UI.RED if pr < 0 else UI.DIM), UI.mono))
+		h.add_child(_cell("%.3f" % (float(e["won"]) / 1e9), 90, 14, UI.FG, UI.mono))
+		tv.add_child(row)

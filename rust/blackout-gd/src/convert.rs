@@ -140,3 +140,29 @@ pub fn board(data: &[u8]) -> VarArray {
     }
     out
 }
+
+/// the daily prize (0.05 SOL table): today's day number, pot, yesterday's winner, and every entry
+/// with the program's own score (different players beaten) and net profit
+pub fn prize(data: &[u8]) -> VarDictionary {
+    let mut d = VarDictionary::new();
+    let Some(p) = blackout_chain::accounts::prize(data) else { return d };
+    d.set("day", p.day as i64);
+    d.set("pot", p.pot as i64);
+    d.set("last_day", p.last_day as i64);
+    d.set("last_claimed", p.last_claimed != 0);
+    d.set("last_winner", p.last_winner.to_string());
+    d.set("last_prize", p.last_prize as i64);
+    let mut es = VarArray::new();
+    for e in p.entries[..(p.count as usize).min(p.entries.len())].iter() {
+        let mut x = VarDictionary::new();
+        x.set("key", e.key.to_string());
+        x.set("games", e.games as i64);
+        x.set("staked", e.staked as i64);
+        x.set("won", e.won as i64);
+        x.set("profit", e.won as i64 - e.staked as i64);
+        x.set("beaten", (e.beaten[0].count_ones() + e.beaten[1].count_ones()) as i64);
+        es.push(&x.to_variant());
+    }
+    d.set("entries", &es);
+    d
+}

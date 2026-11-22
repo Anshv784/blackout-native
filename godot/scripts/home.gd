@@ -33,7 +33,7 @@ func _ready() -> void:
 	_g_corner()
 	_poll_rooms()
 	_g_enter()
-	if "--online-test" in OS.get_cmdline_user_args() or "--to-room" in OS.get_cmdline_user_args():
+	if "--online-test" in OS.get_cmdline_user_args() or "--to-room" in OS.get_cmdline_user_args() or "--e2e" in OS.get_cmdline_user_args():
 		await get_tree().create_timer(2.0).timeout
 		_play_now()
 		return

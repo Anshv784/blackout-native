@@ -53,6 +53,8 @@ var zone_ring: MeshInstance3D
 func _ready() -> void:
 	if "--shot" in OS.get_cmdline_user_args() or "--online-test" in OS.get_cmdline_user_args():
 		_shots()
+	if "--e2e" in OS.get_cmdline_user_args():
+		_e2e()
 	if "--results-shot" in OS.get_cmdline_user_args():
 		_results_shot()
 	if "--lit" in OS.get_cmdline_user_args():
@@ -377,6 +379,21 @@ func _enter_tree() -> void:
 	if "--overview" in OS.get_cmdline_user_args():
 		set_meta("overview", true)
 		$WorldEnvironment.environment.fog_enabled = false
+
+func _e2e() -> void:
+	await get_tree().create_timer(18.0).timeout
+	get_viewport().get_texture().get_image().save_png("user://e2e_night.png")
+	print("E2E night tick ", cur.get("tick"), " status ", room.get("status"), " seat ", my_seat)
+	Net.fire([["end_now", Game.room_id]])
+	for i in 40:
+		await get_tree().create_timer(1.0).timeout
+		if hud.get_child_count() > 0 and int(room.get("status", 0)) >= 4:
+			break
+	await get_tree().create_timer(4.0).timeout
+	get_viewport().get_texture().get_image().save_png("user://e2e_results.png")
+	print("E2E results status ", room.get("status"))
+	Engine.set_meta("e2e_back", true)
+	hud._on_again_pressed()
 
 func _results_shot() -> void:
 	await get_tree().create_timer(3.0).timeout
