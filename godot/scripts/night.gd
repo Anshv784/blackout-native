@@ -53,6 +53,8 @@ var zone_ring: MeshInstance3D
 func _ready() -> void:
 	if "--shot" in OS.get_cmdline_user_args() or "--online-test" in OS.get_cmdline_user_args():
 		_shots()
+	if "--results-shot" in OS.get_cmdline_user_args():
+		_results_shot()
 	if "--lit" in OS.get_cmdline_user_args():
 		$WorldEnvironment.environment.ambient_light_energy = 4.0
 		$WorldEnvironment.environment.fog_enabled = false
@@ -376,6 +378,17 @@ func _enter_tree() -> void:
 		set_meta("overview", true)
 		$WorldEnvironment.environment.fog_enabled = false
 
+func _results_shot() -> void:
+	await get_tree().create_timer(3.0).timeout
+	var rows := [{"seat": 3, "bot": true, "place": 1, "kills": 3, "name": "BOT 4"}, {"seat": 0, "bot": false, "place": 2, "kills": 1, "name": "YOU"}, {"seat": 4, "bot": true, "place": 3, "kills": 0, "name": "BOT 5"}, {"seat": 1, "bot": true, "place": 4, "kills": 1, "name": "BOT 2"}, {"seat": 2, "bot": true, "place": 5, "kills": 0, "name": "BOT 3"}, {"seat": 5, "bot": true, "place": 6, "kills": 0, "name": "BOT 6"}]
+	if "--win" in OS.get_cmdline_user_args():
+		rows[0]["place"] = 2
+		rows[1]["place"] = 1
+	hud.show_results(rows)
+	await get_tree().create_timer(1.5).timeout
+	get_viewport().get_texture().get_image().save_png("user://results.png")
+	get_tree().quit()
+
 func _shots() -> void:
 	var waits := [14, 16] if online else [4, 6]
 	var k := 0
@@ -456,7 +469,7 @@ func _room_results() -> Array:
 		var s: Dictionary = room["seats"][i]
 		if s["empty"]:
 			continue
-		out.append({"seat": i, "bot": s["bot"], "place": s["place"], "kills": s["kills"], "name": "YOU" if i == my_seat else (s["name"] if s["name"] != "" else "BOT %d" % (i + 1))})
+		out.append({"seat": i, "bot": s["bot"], "place": s["place"], "kills": s["kills"], "op": Game.operator if i == my_seat else int(Game.decode_look(s["look"], i)["op"]), "name": "YOU" if i == my_seat else (s["name"] if s["name"] != "" else "BOT %d" % (i + 1))})
 	return out
 
 func _online_tick() -> void:

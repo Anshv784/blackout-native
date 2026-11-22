@@ -1301,67 +1301,70 @@ func _g_profile() -> void:
 	kicker_l = UI.label("LV %d · %d NIGHTS · DEVNET" % [lv, Game.nights], 11, UI.DIM, UI.mono)
 	v.add_child(kicker_l)
 
-## the menu down the left: picture cards (footage from the game), like a shooter's lobby tiles
+## the menu down the left: full-bleed picture tiles with one bold word, like a shooter's lobby
 func _g_menu() -> void:
 	var col := VBoxContainer.new()
-	col.position = Vector2(M, 124)
-	col.add_theme_constant_override("separation", 10)
+	col.position = Vector2(M, 118)
+	col.add_theme_constant_override("separation", 8)
 	ui.add_child(col)
 	var op_key: String = ["heraklios", "arissa", "ganfaul", "maria", "medea", "vampire"][Game.operator % 6]
 	var i := 0
-	for it in [["operator", "OPERATOR", "6 to choose from", "res://assets/menu/op_%s.jpg" % op_key, "res://scenes/operators.tscn"],
-			["board", "LEADERBOARD", "top staked winners", "res://assets/menu/board.jpg", "res://scenes/board.tscn"],
-			["quests", "QUESTS", "claim your rewards", "res://assets/menu/quests.jpg", "https://playblackout.fun/#/claim"],
-			["how", "HOW TO PLAY", "light, sound, the zone", "res://assets/menu/how.jpg", "res://scenes/how.tscn"],
-			["story", "STORY", "watch the cinematic", "res://assets/menu/story.jpg", "res://scenes/story.tscn"]]:
-		var target: String = it[4]
+	for it in [["OPERATOR", "res://assets/menu/op_%s.jpg" % op_key, "res://scenes/operators.tscn"],
+			["LEADERBOARD", "res://assets/menu/board.jpg", "res://scenes/board.tscn"],
+			["QUESTS", "res://assets/menu/quests.jpg", "https://quests.magicblock.app/projects/blackout"],
+			["HOW TO PLAY", "res://assets/menu/how.jpg", "res://scenes/how.tscn"],
+			["STORY", "res://assets/menu/story.jpg", "res://scenes/story.tscn"]]:
+		var target: String = it[2]
 		var b := Button.new()
 		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(300, 66)
-		var nb := UI.box(Color(0.03, 0.035, 0.055, 0.9), Color(1, 1, 1, 0.1), 12, 0)
-		nb.set_border_width_all(1)
-		var pb := UI.box(Color(0.03, 0.035, 0.055, 0.9), UI.GOLD, 12, 0)
-		pb.set_border_width_all(2)
+		b.custom_minimum_size = Vector2(286, 70)
+		b.clip_contents = true
+		var nb := StyleBoxFlat.new()
+		nb.bg_color = Color(0.03, 0.035, 0.055, 1)
+		nb.skew = Vector2(0.12, 0)
+		var pb := nb.duplicate()
+		pb.border_width_left = 4
+		pb.border_color = UI.GOLD
 		for k in ["normal", "hover", "focus"]:
 			b.add_theme_stylebox_override(k, nb)
 		b.add_theme_stylebox_override("pressed", pb)
 		var pic := TextureRect.new()
-		pic.texture = load(it[3])
+		pic.texture = load(it[1])
 		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		pic.stretch_mode = TextureRect.STRETCH_SCALE
+		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		pic.set_anchors_preset(Control.PRESET_FULL_RECT)
-		pic.offset_left = 1
-		pic.offset_top = 1
-		pic.offset_right = -1
-		pic.offset_bottom = -1
 		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var mat := ShaderMaterial.new()
-		mat.shader = load("res://scripts/card_img.gdshader")
-		mat.set_shader_parameter("size", Vector2(298, 64))
-		pic.material = mat
+		pic.modulate = Color(0.85, 0.85, 0.9)
 		b.add_child(pic)
-		var h := HBoxContainer.new()
-		h.set_anchors_preset(Control.PRESET_FULL_RECT)
-		h.offset_left = 14
-		h.add_theme_constant_override("separation", 12)
-		h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		b.add_child(h)
-		var ib := PanelContainer.new()
-		ib.add_theme_stylebox_override("panel", UI.box(Color(1, 0.82, 0.4, 0.14), Color(1, 0.82, 0.4, 0.4), 10, 8))
-		ib.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		ib.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		ib.add_child(UI.icon(it[0], 20, UI.GOLD))
-		h.add_child(ib)
-		var v := VBoxContainer.new()
-		v.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		v.add_theme_constant_override("separation", 0)
-		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		h.add_child(v)
-		var t := UI.label(it[1], 17, UI.FG, UI.display)
-		t.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
-		t.add_theme_constant_override("shadow_offset_y", 2)
-		v.add_child(t)
-		v.add_child(UI.label(it[2], 10, UI.DIM, UI.mono))
+		# darken toward the label side only
+		var g := Gradient.new()
+		g.colors = PackedColorArray([Color(0.01, 0.012, 0.02, 0.92), Color(0.01, 0.012, 0.02, 0.0)])
+		g.offsets = PackedFloat32Array([0.0, 0.75])
+		var gt := GradientTexture2D.new()
+		gt.gradient = g
+		gt.fill_to = Vector2(1, 0)
+		var shade := TextureRect.new()
+		shade.texture = gt
+		shade.stretch_mode = TextureRect.STRETCH_SCALE
+		shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+		shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(shade)
+		var l := UI.label(it[0], 21, UI.FG, UI.display)
+		l.set_anchors_preset(Control.PRESET_FULL_RECT)
+		l.offset_left = 22
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
+		l.add_theme_constant_override("shadow_offset_y", 2)
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(l)
+		var line := ColorRect.new()
+		line.color = Color(1, 1, 1, 0.08)
+		line.anchor_top = 1.0
+		line.anchor_bottom = 1.0
+		line.anchor_right = 1.0
+		line.offset_top = -1
+		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(line)
 		b.pressed.connect(func():
 			if Settings.haptics: Input.vibrate_handheld(8)
 			if target.begins_with("http"): OS.shell_open(target)

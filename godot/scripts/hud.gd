@@ -209,6 +209,10 @@ func _cross() -> void:
 	add_child(cross)
 
 func update(v: Dictionary) -> void:
+	if night_t0 < 0:
+		night_t0 = Time.get_ticks_msec() / 1000.0
+	if died_at < 0 and int(v.get("me", {}).get("hp", 1)) <= 0:
+		died_at = Time.get_ticks_msec() / 1000.0
 	heading = get_parent().cam_yaw
 	compass.queue_redraw()
 	alive_n.text = str(int(v.get("alive_count", 0)))
@@ -266,83 +270,295 @@ func _zone_text(live: int) -> String:
 	return "FINAL CIRCLE"
 
 ## the lights-on verdict, like the web's: a dim screen, the winner up top, every seat ranked
+const OP_KEYS := ["heraklios", "arissa", "ganfaul", "maria", "medea", "vampire"]
+const MEDALS := [Color("#ffd166"), Color("#cfd8e6"), Color("#d98c5f")]
+var night_t0 := -1.0
+var died_at := -1.0
+
+## the lights come on: your result on the left (a trophy if you won, your place if not, the
+## numbers, what next), everyone's standings on the right
 func show_results(rows: Array) -> void:
 	Game.nights += 1
-	Game.save()
 	rows.sort_custom(func(a, b): return int(a["place"]) < int(b["place"]))
 	if has_node("Touch"):
 		$Touch.visible = false
 	results.visible = false
-	var dim := ColorRect.new()
-	dim.color = Color(0.008, 0.01, 0.016, 0.82)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(dim)
-	var card := PanelContainer.new()
-	card.add_theme_stylebox_override("panel", UI.glass(18, 22, Color(UI.GOLD, 0.35), Color(0.035, 0.04, 0.065, 0.96)))
-	card.set_anchors_preset(Control.PRESET_CENTER)
-	card.offset_left = -300
-	card.offset_right = 300
-	card.offset_top = -230
-	card.offset_bottom = 230
-	add_child(card)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 8)
-	card.add_child(v)
-	v.add_child(UI.label("THE LIGHTS ARE ON", 11, UI.GOLD, UI.mono))
+	for c in get_children():
+		if c is Control and c != results and c.name != "Touch":
+			c.visible = false
 	var me_row: Dictionary = {}
 	for r in rows:
 		if r.get("name", "") == "YOU" or (Game.practice and int(r["seat"]) == 0):
 			me_row = r
 	var place := int(me_row.get("place", 0))
+	var kills := int(me_row.get("kills", 0))
+	var won := place == 1
 	# the service record (web: game/career.ts)
 	var c: Dictionary = Game.career
 	c["nights"] = int(c["nights"]) + 1
-	c["kills"] = int(c["kills"]) + int(me_row.get("kills", 0))
-	if place == 1:
+	c["kills"] = int(c["kills"]) + kills
+	if won:
 		c["wins"] = int(c["wins"]) + 1
 	elif place > 1:
 		c["deaths"] = int(c["deaths"]) + 1
 	if place > 0 and (int(c["best"]) == 0 or place < int(c["best"])):
 		c["best"] = place
+	var now := Time.get_ticks_msec() / 1000.0
+	var survived := (died_at if died_at > 0 else now) - (night_t0 if night_t0 > 0 else now)
+	c["alive"] = float(c.get("alive", 0.0)) + survived
 	Game.save()
-	var head := "YOU WON THE NIGHT" if place == 1 else ("YOU PLACED #%d" % place if place > 0 else "NIGHT OVER")
-	v.add_child(UI.label(head, 34, UI.FG if place != 1 else UI.GOLD, UI.display))
-	v.add_child(UI.label("%d kills · %d players" % [int(me_row.get("kills", 0)), rows.size()], 12, UI.DIM, UI.mono))
-	var list := VBoxContainer.new()
-	list.add_theme_constant_override("separation", 4)
-	list.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	v.add_child(list)
+	var winner := "YOU"
+	for r in rows:
+		if int(r["place"]) == 1:
+			winner = r.get("name", "BOT %d" % int(r["seat"]))
+	# the stage
+	var dim := ColorRect.new()
+	dim.color = Color(0.008, 0.01, 0.016, 0.9)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(dim)
+	var glow := Control.new()
+	glow.set_anchors_preset(Control.PRESET_FULL_RECT)
+	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var tint := UI.GOLD if won else (Color("#9fb4ff") if place <= 3 else Color("#ff5d73"))
+	glow.draw.connect(func():
+		var c0 := Vector2(glow.size.x * 0.28, glow.size.y * 0.42)
+		for k in 40:
+			glow.draw_circle(c0, 440.0 - k * 11.0, Color(tint, 0.004)))
+	dim.add_child(glow)
+	var root := HBoxContainer.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.offset_left = 48
+	root.offset_right = -36
+	root.offset_top = 30
+	root.offset_bottom = -28
+	root.add_theme_constant_override("separation", 34)
+	dim.add_child(root)
+	# ---- left: you
+	var left := VBoxContainer.new()
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left.add_theme_constant_override("separation", 10)
+	root.add_child(left)
+	left.add_child(UI.label("THE LIGHTS ARE ON  ·  " + ("PRACTICE" if Game.practice else "ROOM %d" % Game.room_id), 12, UI.GOLD, UI.mono))
+	var hero := HBoxContainer.new()
+	hero.add_theme_constant_override("separation", 24)
+	left.add_child(hero)
+	if won:
+		hero.add_child(_trophy())
+		var hv := VBoxContainer.new()
+		hv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		hv.add_theme_constant_override("separation", 0)
+		hv.add_child(UI.label("YOU WON", 72, UI.GOLD, UI.display))
+		hv.add_child(UI.label("LAST ONE STANDING", 14, UI.FG, UI.mono))
+		hero.add_child(hv)
+	else:
+		var big := UI.label("#%d" % place if place > 0 else "—", 150, tint, UI.display)
+		big.add_theme_constant_override("line_spacing", -30)
+		hero.add_child(big)
+		var hv := VBoxContainer.new()
+		hv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		hv.add_theme_constant_override("separation", 2)
+		hv.add_child(UI.label("OF %d" % rows.size(), 30, UI.FG, UI.display))
+		hv.add_child(UI.label(["", "", "SO CLOSE.", "ON THE PODIUM.", "STILL STANDING LONG.", "THE DARK GOT YOU.", "THE DARK GOT YOU.", "NEXT NIGHT."][clampi(place, 0, 7)], 15, UI.DIM, UI.mono))
+		hv.add_child(UI.label("%s WON THE NIGHT" % String(winner).to_upper(), 13, UI.GOLD, UI.mono))
+		hero.add_child(hv)
+	var stats := HBoxContainer.new()
+	stats.add_theme_constant_override("separation", 12)
+	left.add_child(stats)
+	for st in [[str(kills), "KILLS", "fire"], ["%d:%02d" % [int(survived) / 60, int(survived) % 60], "SURVIVED", "target"], ["#%d" % place if place > 0 else "—", "PLACE", "board"]]:
+		var p := PanelContainer.new()
+		p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		p.add_theme_stylebox_override("panel", UI.glass(14, 16, UI.LINE, Color(0.04, 0.045, 0.07, 0.9)))
+		var ph := HBoxContainer.new()
+		ph.add_theme_constant_override("separation", 12)
+		p.add_child(ph)
+		var ic := UI.icon(st[2], 24, UI.GOLD)
+		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		ph.add_child(ic)
+		var pv := VBoxContainer.new()
+		pv.add_theme_constant_override("separation", -2)
+		pv.add_child(UI.label(st[0], 30, UI.FG, UI.display))
+		pv.add_child(UI.label(st[1], 10, UI.DIM, UI.mono))
+		ph.add_child(pv)
+		stats.add_child(p)
+	var spacer := Control.new()
+	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	left.add_child(spacer)
+	var acts := HBoxContainer.new()
+	acts.add_theme_constant_override("separation", 10)
+	left.add_child(acts)
+	var home := UI.button("HOME", "ghost", 15, _on_home_pressed)
+	home.custom_minimum_size = Vector2(130, 76)
+	acts.add_child(home)
+	if not Game.practice and Game.room_id >= 0:
+		var ver := UI.button("VERIFY", "gold", 15, func(): _verify_into(left))
+		ver.custom_minimum_size = Vector2(130, 76)
+		acts.add_child(ver)
+	var again := Button.new()
+	again.focus_mode = Control.FOCUS_NONE
+	again.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	again.custom_minimum_size = Vector2(0, 76)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color("#ffcf52")
+	sb.skew = Vector2(0.16, 0)
+	sb.set_corner_radius_all(8)
+	sb.border_width_bottom = 5
+	sb.border_color = Color("#b8861f")
+	for k in ["normal", "hover", "focus"]:
+		again.add_theme_stylebox_override(k, sb)
+	var sp2 := sb.duplicate()
+	sp2.bg_color = Color("#ffe08a")
+	again.add_theme_stylebox_override("pressed", sp2)
+	var av := VBoxContainer.new()
+	av.set_anchors_preset(Control.PRESET_FULL_RECT)
+	av.alignment = BoxContainer.ALIGNMENT_CENTER
+	av.add_theme_constant_override("separation", -2)
+	av.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	again.add_child(av)
+	var at := UI.label("PLAY AGAIN", 30, Color("#141006"), UI.display)
+	at.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	av.add_child(at)
+	var asub := UI.label("NEW PRACTICE NIGHT" if Game.practice else "BACK TO THE ROOM", 10, Color(0.08, 0.06, 0.02, 0.75), UI.mono)
+	asub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	av.add_child(asub)
+	again.pressed.connect(func():
+		if Settings.haptics: Input.vibrate_handheld(16)
+		_on_again_pressed())
+	UI.pressable(again)
+	acts.add_child(again)
+	# ---- right: standings
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(520, 0)
+	panel.add_theme_stylebox_override("panel", UI.glass(18, 18, UI.LINE, Color(0.03, 0.035, 0.055, 0.92)))
+	root.add_child(panel)
+	var rv := VBoxContainer.new()
+	rv.add_theme_constant_override("separation", 6)
+	panel.add_child(rv)
+	var rh := HBoxContainer.new()
+	var rl := UI.label("STANDINGS", 12, UI.DIM, UI.mono)
+	rl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rh.add_child(rl)
+	rh.add_child(UI.label("KILLS", 10, UI.DIM, UI.mono))
+	rv.add_child(rh)
+	var i := 0
 	for r in rows:
 		var who: String = r.get("name", "YOU" if int(r["seat"]) == 0 else "BOT %d" % int(r["seat"]))
 		var mine := who == "YOU"
-		var row := PanelContainer.new()
-		row.add_theme_stylebox_override("panel", UI.box(Color(1, 0.82, 0.4, 0.1) if mine else Color(1, 1, 1, 0.03), Color(UI.GOLD, 0.5) if mine else Color(0, 0, 0, 0), 8, 10))
-		var h := HBoxContainer.new()
-		h.add_theme_constant_override("separation", 14)
-		row.add_child(h)
 		var pl := int(r["place"])
-		h.add_child(UI.label("#%d" % pl, 15, UI.GOLD if pl <= 3 else UI.DIM, UI.display))
-		var n := UI.label(who, 14, UI.GOLD if mine else UI.FG, UI.semi)
-		n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		h.add_child(n)
-		h.add_child(UI.label("%d KILLS" % int(r["kills"]), 11, UI.DIM, UI.mono))
-		list.add_child(row)
-	var acts := HBoxContainer.new()
-	acts.add_theme_constant_override("separation", 8)
-	v.add_child(acts)
-	var home := UI.button("HOME", "ghost", 14, _on_home_pressed)
-	home.custom_minimum_size = Vector2(120, 52)
-	acts.add_child(home)
-	if not Game.practice and Game.room_id >= 0:
-		var ver := UI.button("VERIFY", "gold", 14, func(): _verify_into(v))
-		ver.custom_minimum_size = Vector2(120, 52)
-		acts.add_child(ver)
-	var again := UI.play_button("PLAY AGAIN", "practice" if Game.practice else "back to the room", _on_again_pressed)
-	again.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	again.custom_minimum_size = Vector2(0, 52)
-	acts.add_child(again)
+		var row := PanelContainer.new()
+		row.custom_minimum_size = Vector2(0, 58)
+		row.add_theme_stylebox_override("panel", UI.box(Color(1, 0.82, 0.4, 0.14) if mine else Color(1, 1, 1, 0.035), Color(UI.GOLD, 0.7) if mine else Color(0, 0, 0, 0), 12, 8))
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 12)
+		row.add_child(h)
+		var medal := Control.new()
+		medal.custom_minimum_size = Vector2(36, 36)
+		medal.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var mc: Color = MEDALS[pl - 1] if pl >= 1 and pl <= 3 else Color(1, 1, 1, 0.25)
+		medal.draw.connect(func():
+			medal.draw_circle(Vector2(18, 18), 17, Color(mc, 0.18 if pl > 3 else 0.9))
+			var tx := str(pl)
+			var w := UI.display.get_string_size(tx, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
+			medal.draw_string(UI.display, Vector2(18 - w / 2, 24), tx, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color("#141006") if pl <= 3 else UI.FG))
+		h.add_child(medal)
+		var op := int(r.get("op", Game.operator if mine else int(r["seat"]) % 6))
+		var face := TextureRect.new()
+		face.texture = load("res://assets/thumbs/%s.png" % OP_KEYS[op % 6])
+		face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		face.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		face.custom_minimum_size = Vector2(42, 42)
+		face.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(face)
+		var nv := VBoxContainer.new()
+		nv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		nv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		nv.add_theme_constant_override("separation", -2)
+		nv.add_child(UI.label(who, 16, UI.GOLD if mine else UI.FG, UI.display))
+		if pl == 1:
+			nv.add_child(UI.label("LAST ONE STANDING", 9, UI.GOLD, UI.mono))
+		elif r.get("bot", false):
+			nv.add_child(UI.label("BOT", 9, UI.DIM, UI.mono))
+		h.add_child(nv)
+		var kl := UI.label(str(int(r["kills"])), 22, UI.FG if int(r["kills"]) > 0 else UI.DIM, UI.display)
+		kl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(kl)
+		rv.add_child(row)
+		# slide in one after another
+		row.modulate.a = 0
+		var tw := create_tween().set_parallel()
+		tw.tween_property(row, "modulate:a", 1.0, 0.25).set_delay(0.25 + i * 0.06)
+		i += 1
+	# the hero pops in
+	hero.pivot_offset = Vector2(160, 80)
+	hero.scale = Vector2(0.85, 0.85)
+	hero.modulate.a = 0
+	var ht := create_tween().set_parallel()
+	ht.tween_property(hero, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	ht.tween_property(hero, "modulate:a", 1.0, 0.3)
+	if won:
+		_confetti(dim)
 
-func _verify_into(v: VBoxContainer) -> void:
+## the web's trophy: a gold cup with a star, rays turning behind it
+func _trophy() -> Control:
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(170, 170)
+	var t0 := Time.get_ticks_msec()
+	c.draw.connect(func():
+		var o := Vector2(85, 85)
+		var rot := (Time.get_ticks_msec() - t0) / 4000.0
+		for k in 12:
+			var a := rot + k * TAU / 12
+			var pts := PackedVector2Array([o, o + Vector2(cos(a - 0.09), sin(a - 0.09)) * 95, o + Vector2(cos(a + 0.09), sin(a + 0.09)) * 95])
+			c.draw_colored_polygon(pts, Color(1, 0.82, 0.4, 0.08))
+		var s := 1.35
+		var at := func(x: float, y: float) -> Vector2: return Vector2(85 + (x - 50) * s, 85 + (y - 52) * s)
+		# handles
+		c.draw_arc(at.call(25, 30), 13 * s, PI * 0.5, PI * 1.5, 16, Color("#ffd166"), 5)
+		c.draw_arc(at.call(75, 30), 13 * s, -PI * 0.5, PI * 0.5, 16, Color("#ffd166"), 5)
+		# cup
+		var cup := PackedVector2Array()
+		cup.append(at.call(27, 8))
+		cup.append(at.call(73, 8))
+		for k in 13:
+			var a := k / 12.0 * PI
+			cup.append(at.call(50 + cos(a) * 23, 40 + sin(a) * 30))
+		c.draw_colored_polygon(cup, Color("#f2c14e"))
+		c.draw_rect(Rect2(at.call(44, 70), Vector2(12, 14) * s), Color("#c9971f"))
+		c.draw_rect(Rect2(at.call(31, 84), Vector2(38, 13) * s), Color("#2f3446"))
+		# star
+		var star := PackedVector2Array()
+		for k in 10:
+			var a := -PI / 2 + k * PI / 5
+			var rr := 10.0 if k % 2 == 0 else 4.5
+			star.append(at.call(50 + cos(a) * rr, 36 + sin(a) * rr))
+		c.draw_colored_polygon(star, Color("#fff6d6")))
+	var tw := create_tween().set_loops()
+	tw.tween_callback(c.queue_redraw).set_delay(0.03)
+	c.tree_exiting.connect(func(): tw.kill())
+	return c
+
+func _confetti(parent: Control) -> void:
+	var p := CPUParticles2D.new()
+	p.position = Vector2(get_viewport_rect().size.x * 0.25, get_viewport_rect().size.y * 0.3)
+	p.amount = 90
+	p.lifetime = 2.6
+	p.one_shot = true
+	p.explosiveness = 0.95
+	p.direction = Vector2(0, -1)
+	p.spread = 80
+	p.initial_velocity_min = 260
+	p.initial_velocity_max = 520
+	p.gravity = Vector2(0, 520)
+	p.angular_velocity_min = -360
+	p.angular_velocity_max = 360
+	p.scale_amount_min = 4
+	p.scale_amount_max = 8
+	var g := Gradient.new()
+	g.colors = PackedColorArray([Color("#ffd166"), Color("#fff1b8"), Color("#c48a17"), Color("#ffd166")])
+	p.color_initial_ramp = g
+	parent.add_child(p)
+	p.emitting = true
+
+func _verify_into(v: Container) -> void:
 	var l := UI.label("Checking against the revealed seed…", 12, UI.DIM, UI.mono)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(l)
