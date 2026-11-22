@@ -6,7 +6,9 @@ extends Node3D
 
 @export var map_id := 0
 var lamp_lights: Array[OmniLight3D] = []
-const LIT_LAMPS := 3
+const LIT_LAMPS := 4
+const LAMP_ENERGY := 4.0
+const LANTERN_ENERGY := 1.6
 const CONTAINER_ROOF := Color("#3a3f4a")
 const BUILDING_ROOF := Color("#2b2e35")
 const OTHER_ROOF := Color("#4a4f5a")
@@ -20,13 +22,69 @@ var _box: ArrayMesh
 func _ready() -> void:
 	pass
 
+## like the web: a few real lights follow the lamps nearest the camera (every light costs on every
+## lit pixel), every lamp still glows
+var lamp_pos: Array[Vector3] = []
+var near_lamps: Array = []
+var dress: Node3D
+var cones: Array = []      # ShaderMaterial per lamp
+var moths: MultiMesh
+var flies: ShaderMaterial
+var blades: ShaderMaterial
+var t := 0.0
+const FLICKER := [2, 7]
+
 func light_near(p: Vector3) -> void:
 	if lamp_lights.is_empty():
 		return
-	var by := lamp_lights.duplicate()
-	by.sort_custom(func(a, b): return a.position.distance_squared_to(p) < b.position.distance_squared_to(p))
-	for i in by.size():
-		by[i].visible = i < LIT_LAMPS
+	var order := range(lamp_pos.size())
+	order.sort_custom(func(a, b): return Vector2(lamp_pos[a].x - p.x, lamp_pos[a].z - p.z).length_squared() < Vector2(lamp_pos[b].x - p.x, lamp_pos[b].z - p.z).length_squared())
+	near_lamps = order.slice(0, lamp_lights.size())
+	for k in lamp_lights.size():
+		if k < near_lamps.size():
+			var lp: Vector3 = lamp_pos[near_lamps[k]]
+			lamp_lights[k].position = Vector3(lp.x, 3.0 if map_id == 0 else 1.35, lp.z)
+
+## the web's lampLevel: two lamps stutter and drop out now and then
+func lamp_level(i: int) -> float:
+	if map_id != 0 or not (i in FLICKER):
+		return 1.0
+	var s := sin(t * 2.1 + i * 4.7) * sin(t * 0.73 + i)
+	if s > 0.55:
+		return 0.15 if sin(t * 60.0 + i) > 0.0 else 0.9
+	if s > 0.45:
+		return 0.05
+	return 0.85 + sin(t * 31.0 + i) * 0.08
+
+func _process(dt: float) -> void:
+	t += dt
+	if blades:
+		blades.set_shader_parameter("t", t)
+	if flies:
+		flies.set_shader_parameter("t", t)
+	for k in lamp_lights.size():
+		if k < near_lamps.size():
+			var li: int = near_lamps[k]
+			if map_id == 0:
+				lamp_lights[k].light_energy = LAMP_ENERGY * lamp_level(li)
+			else:
+				lamp_lights[k].light_energy = LANTERN_ENERGY * (0.92 + sin(t * 9.0 + li * 3) * 0.05 + sin(t * 23.0 + li) * 0.03)
+	if map_id == 0:
+		var head := Color("#ffd89a")
+		for i in lamp_pos.size():
+			var lv := lamp_level(i)
+			if i < cones.size():
+				(cones[i] as ShaderMaterial).set_shader_parameter("level", lv)
+			if dress and i < dress.lampheads.size():
+				(dress.lampheads[i] as StandardMaterial3D).albedo_color = Color("#222222").lerp(head, lv)
+		if moths:
+			for i in lamp_pos.size():
+				var lv := lamp_level(i)
+				for m in 3:
+					var a := t * (1.6 + m * 0.7) + i * 2 + m * 2.1
+					var r := 0.22 + 0.12 * sin(t * 3.1 + m) if lv > 0.3 else 0.0
+					var p := lamp_pos[i] + Vector3(cos(a) * r, 3.05 + sin(a * 1.7) * 0.12 if lv > 0.3 else -10.0, sin(a * 1.3) * r)
+					moths.set_instance_transform(i * 3 + m, Transform3D(Basis(), p))
 
 func build() -> void:
 	lamp_lights.clear()
@@ -36,14 +94,24 @@ func build() -> void:
 	var f := FileAccess.open("res://assets/maps/map%d.json" % map_id, FileAccess.READ)
 	data = JSON.parse_string(f.get_as_text())
 	_box = _unit_box()
-	_floor()
+	if map_id == 0:
+		_floor()
 	var edges := PackedVector3Array()
 	for b in data["boxes"]:
 		_wall(b, edges)
-	_outline(edges)
+	if map_id == 0:
+		_outline(edges)
 	_lamps()
-	if map_id == 1:
-		_meadow_extras()
+	dress = Node3D.new()
+	dress.set_script(load("res://scripts/map_dress.gd"))
+	add_child(dress)
+	dress.build(map_id)
+	if map_id == 0:
+		_cones()
+		_moths()
+	else:
+		_grass()
+		_fireflies()
 
 # ---------------------------------------------------------------- floor
 
@@ -124,9 +192,8 @@ func _wall(b: Dictionary, edges: PackedVector3Array) -> void:
 	var w := float(b["w"])
 	var h := float(b["h"])
 	var height := float(b["height"])
-	if map_id == 1 and kind in ["tree", "rock", "hedge"]:
-		_meadow_cover(b)
-		return
+	if map_id == 1:
+		return # the web's Meadow (cover and farm) comes in with the dressing
 	if kind == "water":
 		return
 	var mi := MeshInstance3D.new()
@@ -203,55 +270,130 @@ func _outline(pts: PackedVector3Array) -> void:
 # ---------------------------------------------------------------- lamps
 
 func _lamps() -> void:
+	lamp_pos.clear()
 	for l in data["lamps"]:
-		var x := float(l[0]) + 0.5
-		var z := float(l[1]) + 0.5
-		var post := MeshInstance3D.new()
-		var cm := CylinderMesh.new()
-		cm.top_radius = 0.06
-		cm.bottom_radius = 0.08
-		cm.height = 4.4
-		post.mesh = cm
-		var pmat := StandardMaterial3D.new()
-		pmat.albedo_color = Color("#3a3d44")
-		pmat.metallic = 0.6
-		pmat.roughness = 0.5
-		post.material_override = pmat
-		post.position = Vector3(x, 2.2, z)
-		add_child(post)
-		var head := MeshInstance3D.new()
-		var hb := BoxMesh.new()
-		hb.size = Vector3(0.5, 0.12, 0.3)
-		head.mesh = hb
-		head.material_override = pmat
-		head.position = Vector3(x, 4.45, z)
-		add_child(head)
-		var glow := MeshInstance3D.new()
-		var gb := BoxMesh.new()
-		gb.size = Vector3(0.42, 0.03, 0.22)
-		glow.mesh = gb
-		var gm := StandardMaterial3D.new()
-		gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		gm.albedo_color = Color("#fff1d6")
-		glow.material_override = gm
-		glow.position = Vector3(x, 4.38, z)
-		add_child(glow)
+		lamp_pos.append(Vector3(float(l[0]) + 0.5, 0, float(l[1]) + 0.5))
+	for k in LIT_LAMPS:
 		var light := OmniLight3D.new()
-		light.position = Vector3(x, 4.0, z)
-		light.light_color = Color("#ffd9a8")
-		light.light_energy = 2.4
-		light.omni_range = 8.0
-		light.omni_attenuation = 1.3
+		if map_id == 0:
+			light.light_color = Color("#ffc777")
+			light.light_energy = LAMP_ENERGY
+			light.omni_range = 7.0
+			light.omni_attenuation = 1.0
+		else:
+			light.light_color = Color("#ffb366")
+			light.light_energy = LANTERN_ENERGY
+			light.omni_range = 6.5
+			light.omni_attenuation = 1.6
+		light.shadow_enabled = false
 		add_child(light)
 		lamp_lights.append(light)
-		var pool := MeshInstance3D.new()
-		var q := PlaneMesh.new()
-		q.size = Vector2(9, 9)
-		pool.mesh = q
-		pool.material_override = _pool_material()
-		pool.position = Vector3(x, 0.02, z)
-		pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(pool)
+	light_near(Vector3(24, 0, 24))
+
+## light through damp air under every lamp (web: lampCones)
+func _cones() -> void:
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.0
+	cm.bottom_radius = 1.25
+	cm.height = 3.1
+	cm.radial_segments = 18
+	cm.cap_top = false
+	cm.cap_bottom = false
+	for i in lamp_pos.size():
+		var mi := MeshInstance3D.new()
+		mi.mesh = cm
+		var m := ShaderMaterial.new()
+		m.shader = load("res://scripts/lampcone.gdshader")
+		mi.material_override = m
+		mi.position = lamp_pos[i] + Vector3(0, 1.58, 0)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
+		cones.append(m)
+
+## moths looping round the bulbs (web: Lamps)
+func _moths() -> void:
+	moths = MultiMesh.new()
+	moths.transform_format = MultiMesh.TRANSFORM_3D
+	var q := SphereMesh.new()
+	q.radius = 0.012
+	q.height = 0.024
+	q.radial_segments = 4
+	q.rings = 2
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = Color("#fff1cf")
+	q.material = m
+	moths.mesh = q
+	moths.instance_count = lamp_pos.size() * 3
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = moths
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mmi)
+
+## the same random sequence as the web (Math.imul LCG), so grass and flies land where they do there
+static func lcg(seed: int) -> Callable:
+	var st := [seed & 0xffffffff]
+	return func() -> float:
+		st[0] = (st[0] * 1664525 + 1013904223) & 0xffffffff
+		return float(st[0]) / 4294967296.0
+
+func _at(x: int, y: int) -> String:
+	var rows: Array = data["rows"]
+	if y < 0 or y >= rows.size() or x < 0 or x >= String(rows[y]).length():
+		return "#"
+	return String(rows[y])[x]
+
+## fireflies over the fields (web: Fireflies, the phone count)
+func _fireflies() -> void:
+	var r := lcg(3)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	var q := QuadMesh.new()
+	q.size = Vector2(1, 1)
+	flies = ShaderMaterial.new()
+	flies.shader = load("res://scripts/firefly.gdshader")
+	q.material = flies
+	mm.mesh = q
+	var spots := []
+	while spots.size() < 60:
+		var x: float = 1 + r.call() * 46
+		var z: float = 1 + r.call() * 46
+		var ch := _at(int(x), int(z))
+		if ch != "," and ch != "." and ch != "W":
+			continue
+		spots.append([Vector3(x, 0.3 + r.call() * 1.2, z), r.call()])
+	mm.instance_count = spots.size()
+	for i in spots.size():
+		mm.set_instance_transform(i, Transform3D(Basis(), spots[i][0]))
+		mm.set_instance_color(i, Color(spots[i][1], 0, 0))
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.custom_aabb = AABB(Vector3(-5, -5, -5), Vector3(60, 20, 60))
+	add_child(mmi)
+
+## the moonlight and haze the web's Meadow sets; the Yard keeps the night scene's
+func apply_env(env: Environment) -> void:
+	env.fog_mode = Environment.FOG_MODE_DEPTH
+	if map_id == 1:
+		env.fog_light_color = Color("#0a101b")
+		env.fog_depth_begin = 18.0
+		env.fog_depth_end = 80.0
+		env.ambient_light_color = Color("#2c3a52")
+		env.ambient_light_energy = 0.38
+		var moon := DirectionalLight3D.new()
+		moon.light_color = Color("#a9bfe8")
+		moon.light_energy = 0.42
+		moon.shadow_enabled = false
+		add_child(moon)
+		moon.look_at_from_position(Vector3(-20, 30, -10), Vector3.ZERO)
+	else:
+		env.fog_light_color = Color("#020203")
+		env.fog_depth_begin = 14.0
+		env.fog_depth_end = 34.0
+	env.fog_density = 1.0
+	env.fog_sky_affect = 0.0
 
 var _pool: ShaderMaterial
 func _pool_material() -> ShaderMaterial:
@@ -374,40 +516,71 @@ func _meadow_extras() -> void:
 	_grass()
 
 ## the Meadow's grass (open ground only)
+## the web's grass: real blades (5 segments, bending at the tip), the phone density, the same
+## placement sequence, wind in the shader
 func _grass() -> void:
-	var blade := QuadMesh.new()
-	blade.size = Vector2(0.5, 0.55)
-	blade.center_offset = Vector3(0, 0.27, 0)
-	var mat := ShaderMaterial.new()
-	mat.shader = load("res://scripts/grass.gdshader")
-	blade.material = mat
+	var pos := PackedVector3Array()
+	var idx := PackedInt32Array()
+	for i in 6:
+		var v := i / 5.0
+		var w := 0.035 * (1.0 - v * 0.92)
+		var bend := v * v * 0.18
+		pos.append(Vector3(-w, v, bend))
+		pos.append(Vector3(w, v, bend))
+	for i in 5:
+		var a := i * 2
+		idx.append_array([a, a + 2, a + 1, a + 1, a + 2, a + 3])
+	var nor := PackedVector3Array()
+	for i in pos.size():
+		nor.append(Vector3(0, 0.3, -1).normalized())
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = pos
+	arr[Mesh.ARRAY_NORMAL] = nor
+	arr[Mesh.ARRAY_INDEX] = idx
+	var blade := ArrayMesh.new()
+	blade.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	blades = ShaderMaterial.new()
+	blades.shader = load("res://scripts/blade.gdshader")
+	blade.surface_set_material(0, blades)
+	var per := {".": 9, ",": 16, "S": 6, "L": 4, "l": 4}
+	var spots := []
+	for y in range(1, 47):
+		for x in range(1, 47):
+			var ch := _at(x, y)
+			if per.has(ch):
+				for k in per[ch]:
+					spots.append([x, y, ch == ","])
+	var r := lcg(42)
+	var greens := [Color("#4f6b2a"), Color("#5c7a31"), Color("#456326"), Color("#6a7f35"), Color("#7d8a3c"), Color("#3d5a22")]
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
 	mm.mesh = blade
-	var spots: Array[Transform3D] = []
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 7
-	var rows: Array = data["rows"]
-	for yy in rows.size():
-		var row: String = rows[yy]
-		for xx in row.length():
-			var ch := row[xx]
-			if not (ch in [".", ",", "S", "L", "l"]):
-				continue
-			for k in (3 if ch == "," else 2):
-				var p := Vector3(xx + rng.randf(), 0, yy + rng.randf())
-				var bs := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.7, 1.3))
-				spots.append(Transform3D(bs, p))
 	mm.instance_count = spots.size()
 	for i in spots.size():
-		mm.set_instance_transform(i, spots[i])
-		var g := rng.randf_range(0.7, 1.15)
-		mm.set_instance_color(i, Color(0.42 * g, 0.6 * g, 0.3 * g))
+		var sp: Array = spots[i]
+		var p := Vector3(sp[0] + r.call(), 0, sp[1] + r.call())
+		var ex: float = (r.call() - 0.5) * 0.35
+		var ey: float = r.call() * TAU
+		var ez: float = (r.call() - 0.5) * 0.35
+		var tall: bool = sp[2]
+		var h: float = 0.55 + r.call() * 0.45 if tall else 0.18 + r.call() * 0.22
+		var w: float = 1.2 + r.call() * 0.5 if tall else 0.9 + r.call() * 0.5
+		var bs := Basis.from_euler(Vector3(ex, -ey, ez)).scaled(Vector3(w, h, w))
+		mm.set_instance_transform(i, Transform3D(bs, p))
+		var col: Color = greens[int(r.call() * greens.size())]
+		if tall:
+			col = col.lerp(Color("#8a8a44"), r.call() * 0.35)
+		var k: float = 0.8 + r.call() * 0.35
+		# three.js keeps colours linear; so does the shader here
+		var lin := col.srgb_to_linear()
+		mm.set_instance_color(i, Color(lin.r * k, lin.g * k, lin.b * k))
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = mm
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mmi)
+	print("GRASS blades ", spots.size())
 
 ## the web's occlusion: walls crossing the line from the camera to you fade to 18%
 func fade_between(cam: Vector3, target: Vector3, dt: float) -> void:

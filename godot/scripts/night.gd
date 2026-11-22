@@ -58,6 +58,8 @@ func _ready() -> void:
 		$WorldEnvironment.environment.fog_enabled = false
 	online = not Game.practice and Game.room_id >= 0
 	var map_id: int = Game.map_choice
+	if "--meadow" in OS.get_cmdline_user_args():
+		map_id = 1
 	if online:
 		var r: Array = await Net.req("rooms", [Game.room_id])
 		if r[0] and r[1].size() > 0:
@@ -77,6 +79,7 @@ func _ready() -> void:
 		prev = cur
 	yard.map_id = map_id
 	yard.build()
+	yard.apply_env($WorldEnvironment.environment)
 	me_body = _soldier(maxi(my_seat, 0))
 	me.add_child(me_body)
 	# a faint fill from over your shoulder, so your own operator isn't a black cut-out against

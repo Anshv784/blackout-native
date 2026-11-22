@@ -75,7 +75,9 @@ func _ready() -> void:
 		var ii := i
 		b.pressed.connect(func():
 			if Settings.haptics: Input.vibrate_handheld(14)
-			_close()
+			# gone the instant you pick
+			visible = false
+			queue_free()
 			on_pick.call(ii))
 		UI.pressable(b)
 		add_child(b)
@@ -109,6 +111,4 @@ func _ready() -> void:
 func _close() -> void:
 	if is_queued_for_deletion():
 		return
-	var tw := create_tween()
-	tw.tween_property(self, "modulate:a", 0.0, 0.12)
-	tw.tween_callback(queue_free)
+	queue_free()
