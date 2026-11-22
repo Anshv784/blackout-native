@@ -36,9 +36,40 @@ func _ready() -> void:
 	add_child(cam)
 	var c: Vector3 = v.call("c", Vector3(20, 2, 20))
 	var t: Vector3 = v.call("t", Vector3(22, 1, 22))
+	if a.has("p"):
+		# as the match camera sees it (night.gd chase camera), with the night's flashlight and fill
+		var pp: PackedStringArray = String(a["p"]).split(",")
+		var px := float(pp[0])
+		var pz := float(pp[1])
+		var yaw := float(a.get("yaw", "0"))
+		var pitch := float(a.get("pitch", "0.14"))
+		var fx := cos(yaw)
+		var fz := sin(yaw)
+		var tgt := Vector3(px - fz * 0.42, 1.39, pz + fx * 0.42)
+		var dir := Vector3(fx * cos(pitch), -sin(pitch), fz * cos(pitch))
+		c = tgt - dir * 3.1
+		t = tgt + dir * 12.0
+		var night: Node = (load("res://scenes/night.tscn") as PackedScene).instantiate()
+		var fl: SpotLight3D = night.get_node("Me/Flashlight").duplicate()
+		var fill: OmniLight3D = night.get_node("Me/Fill").duplicate()
+		var me := Node3D.new()
+		me.position = Vector3(px, 0, pz)
+		me.rotation.y = -yaw - PI / 2
+		add_child(me)
+		me.add_child(fl)
+		me.add_child(fill)
+		var body := MeshInstance3D.new()
+		var cap := CapsuleMesh.new()
+		cap.radius = 0.25
+		cap.height = 1.6
+		body.mesh = cap
+		body.position = Vector3(0, 0.9, 0)
+		me.add_child(body)
+		a["notorch"] = "1"
 	cam.position = c
 	cam.look_at(t)
 	var torch := SpotLight3D.new()
+	torch.visible = not a.has("notorch")
 	torch.position = c
 	torch.light_color = Color("#fff1d0")
 	torch.light_energy = 6.0

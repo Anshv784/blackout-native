@@ -381,10 +381,10 @@ func apply_env(env: Environment) -> void:
 		env.fog_depth_begin = 18.0
 		env.fog_depth_end = 80.0
 		env.ambient_light_color = Color("#2c3a52")
-		env.ambient_light_energy = 0.38
+		env.ambient_light_energy = 0.2
 		var moon := DirectionalLight3D.new()
 		moon.light_color = Color("#a9bfe8")
-		moon.light_energy = 0.42
+		moon.light_energy = 0.32
 		moon.shadow_enabled = false
 		add_child(moon)
 		moon.look_at_from_position(Vector3(-20, 30, -10), Vector3.ZERO)
@@ -543,7 +543,11 @@ func _grass() -> void:
 	blades = ShaderMaterial.new()
 	blades.shader = load("res://scripts/blade.gdshader")
 	blade.surface_set_material(0, blades)
-	var per := {".": 9, ",": 16, "S": 6, "L": 4, "l": 4}
+	# the web's full (desktop) density, cut into 6x6-tile patches; only patches near the camera
+	# draw, so a phone pays for the grass it can see. LOW quality uses the web's phone density.
+	var low := Settings.quality == 0
+	var per := {".": 9, ",": 16, "S": 6, "L": 4, "l": 4} if low else {".": 34, ",": 60, "S": 22, "L": 14, "l": 14}
+	var reach := 22.0 if Settings.quality <= 1 else 34.0
 	var spots := []
 	for y in range(1, 47):
 		for x in range(1, 47):
@@ -553,13 +557,8 @@ func _grass() -> void:
 					spots.append([x, y, ch == ","])
 	var r := lcg(42)
 	var greens := [Color("#4f6b2a"), Color("#5c7a31"), Color("#456326"), Color("#6a7f35"), Color("#7d8a3c"), Color("#3d5a22")]
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.mesh = blade
-	mm.instance_count = spots.size()
-	for i in spots.size():
-		var sp: Array = spots[i]
+	var patches := {}
+	for sp in spots:
 		var p := Vector3(sp[0] + r.call(), 0, sp[1] + r.call())
 		var ex: float = (r.call() - 0.5) * 0.35
 		var ey: float = r.call() * TAU
@@ -568,18 +567,33 @@ func _grass() -> void:
 		var h: float = 0.55 + r.call() * 0.45 if tall else 0.18 + r.call() * 0.22
 		var w: float = 1.2 + r.call() * 0.5 if tall else 0.9 + r.call() * 0.5
 		var bs := Basis.from_euler(Vector3(ex, -ey, ez)).scaled(Vector3(w, h, w))
-		mm.set_instance_transform(i, Transform3D(bs, p))
 		var col: Color = greens[int(r.call() * greens.size())]
 		if tall:
 			col = col.lerp(Color("#8a8a44"), r.call() * 0.35)
 		var k: float = 0.8 + r.call() * 0.35
-		# three.js keeps colours linear; so does the shader here
 		var lin := col.srgb_to_linear()
-		mm.set_instance_color(i, Color(lin.r * k, lin.g * k, lin.b * k))
-	var mmi := MultiMeshInstance3D.new()
-	mmi.multimesh = mm
-	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mmi)
+		var key := Vector2i(int(sp[0]) / 6, int(sp[1]) / 6)
+		if not patches.has(key):
+			patches[key] = []
+		patches[key].append([Transform3D(bs, p - Vector3(key.x * 6 + 3, 0, key.y * 6 + 3)), Color(lin.r * k, lin.g * k, lin.b * k)])
+	for key in patches:
+		var list: Array = patches[key]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.mesh = blade
+		mm.instance_count = list.size()
+		for i in list.size():
+			mm.set_instance_transform(i, list[i][0])
+			mm.set_instance_color(i, list[i][1])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.position = Vector3(key.x * 6 + 3, 0, key.y * 6 + 3)
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mmi.visibility_range_end = reach
+		mmi.visibility_range_end_margin = 4.0
+		mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		add_child(mmi)
 	print("GRASS blades ", spots.size())
 
 ## the web's occlusion: walls crossing the line from the camera to you fade to 18%
