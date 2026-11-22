@@ -33,7 +33,7 @@ func _ready() -> void:
 	_g_corner()
 	_poll_rooms()
 	_g_enter()
-	if "--online-test" in OS.get_cmdline_user_args():
+	if "--online-test" in OS.get_cmdline_user_args() or "--to-room" in OS.get_cmdline_user_args():
 		await get_tree().create_timer(2.0).timeout
 		_play_now()
 		return
@@ -1458,6 +1458,7 @@ func _g_enter() -> void:
 var op_spin := 0.0
 var op_fling := 0.0
 
+var tap_at := Vector2.ZERO
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventScreenDrag or (e is InputEventMouseMotion and e.button_mask & MOUSE_BUTTON_MASK_LEFT):
 		var d: float = e.relative.x * 0.012
@@ -1465,6 +1466,14 @@ func _unhandled_input(e: InputEvent) -> void:
 		op_fling = d / maxf(get_process_delta_time(), 0.008)
 	elif (e is InputEventScreenTouch and e.pressed) or (e is InputEventMouseButton and e.pressed):
 		op_fling = 0.0
+		tap_at = e.position
+	elif ((e is InputEventScreenTouch and not e.pressed) or (e is InputEventMouseButton and not e.pressed)) and e.position.distance_to(tap_at) < 18 and op:
+		# a tap on your operator: the emote wheel
+		var feet := cam.unproject_position(op.global_position)
+		var head := cam.unproject_position(op.global_position + Vector3(0, 1.9, 0))
+		var w := absf(feet.y - head.y) * 0.35
+		if Rect2(head.x - w, head.y, w * 2, feet.y - head.y).has_point(e.position):
+			EmoteWheel.open(ui, Game.operator, func(i): op.emote(i))
 
 func _physics_process(dt: float) -> void:
 	if absf(op_fling) > 0.01:

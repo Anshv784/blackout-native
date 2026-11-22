@@ -852,6 +852,7 @@ func _enter() -> void:
 		i += 1
 
 var fling := 0.0 # spin speed left after a swipe
+var tap_at := Vector2.ZERO
 
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventScreenDrag or (e is InputEventMouseMotion and e.button_mask & MOUSE_BUTTON_MASK_LEFT):
@@ -863,6 +864,13 @@ func _unhandled_input(e: InputEvent) -> void:
 			gun_spin += d
 	elif (e is InputEventScreenTouch and e.pressed) or (e is InputEventMouseButton and e.pressed):
 		fling = 0.0
+		tap_at = e.position
+	elif ((e is InputEventScreenTouch and not e.pressed) or (e is InputEventMouseButton and not e.pressed)) and e.position.distance_to(tap_at) < 18 and op and mode == "operator":
+		var feet := cam.unproject_position(op.global_position)
+		var head := cam.unproject_position(op.global_position + Vector3(0, 1.9, 0))
+		var w := absf(feet.y - head.y) * 0.35
+		if Rect2(head.x - w, head.y, w * 2, feet.y - head.y).has_point(e.position):
+			EmoteWheel.open(ui, Game.operator, func(i): op.emote(i))
 
 func _process(dt: float) -> void:
 	t += dt

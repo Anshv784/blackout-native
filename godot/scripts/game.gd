@@ -55,11 +55,12 @@ func save() -> void:
 ## the three look bytes the program stores with your seat (same packing as the web's encodeLook)
 ## v2: b13 = 11 · char(3) · outfit(3), b14 = finish(3) · emote(3) · pistol skin bit 4 · long skin bit 4,
 ## b15 = pistol skin low 4 · long-gun skin low 4. The char is the web's id (Look.WEB_CHAR).
-func look_bytes() -> PackedByteArray:
+func look_bytes(emote_now := -1) -> PackedByteArray:
+	var em: int = emote if emote_now < 0 else emote_now
 	var pistol: int = skins[0] & 0x1f
 	var long := main_skin() & 0x1f
 	var b13: int = 0xc0 | ((Look.WEB_CHAR[operator % 6] & 7) << 3) | (outfit & 7)
-	var b14: int = ((finish & 7) << 5) | ((emote & 7) << 2) | ((pistol >> 4) << 1) | (long >> 4)
+	var b14: int = ((finish & 7) << 5) | ((em & 7) << 2) | ((pistol >> 4) << 1) | (long >> 4)
 	var b15: int = ((pistol & 0xf) << 4) | (long & 0xf)
 	return PackedByteArray([b13, b14, b15])
 

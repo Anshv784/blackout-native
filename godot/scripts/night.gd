@@ -33,7 +33,9 @@ var input_dx := 0.0
 var input_dy := 0.0
 var buttons := 0
 var emote_at := 0.0      # when you asked for your signature emote (web: EMOTE_MS 4.5 s)
-var seen_emote := {}     # seat -> the emote others were last seen doing
+var seen_emote := {}
+var emote_pick := 0
+var wheel_open := false     # seat -> the emote others were last seen doing
 
 @onready var yard: Node3D = $Yard
 @onready var cam: Camera3D = $Camera3D
@@ -206,16 +208,20 @@ func _read_input() -> void:
 	# your signature emote: everyone who can see you sees it (bits 8-11, like the web), until you
 	# move, fire or throw
 	var tnow := Time.get_ticks_msec() / 1000.0
-	if touch.emote_req or Input.is_key_pressed(KEY_B):
+	if touch.emote_req or (Input.is_key_pressed(KEY_B) and not wheel_open):
 		touch.emote_req = false
-		if emote_at == 0.0 and me_body:
-			emote_at = tnow
-			me_body.emote(Game.emote)
+		if not wheel_open and me_body:
+			wheel_open = true
+			var w := EmoteWheel.open(hud, Game.operator, func(i):
+				emote_pick = i
+				emote_at = Time.get_ticks_msec() / 1000.0
+				me_body.emote(i))
+			w.tree_exited.connect(func(): wheel_open = false)
 	var moving := absf(input_dx) > 0.1 or absf(input_dy) > 0.1
 	if emote_at > 0.0 and (moving or buttons & 1 or buttons & 8 or tnow - emote_at > 4.5):
 		emote_at = 0.0
 	if emote_at > 0.0:
-		buttons |= (Game.emote + 1) << 8
+		buttons |= (emote_pick + 1) << 8
 
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:

@@ -1,0 +1,113 @@
+## The emote wheel (like the web's EmoteWheel): six emotes in a ring around the centre, each a
+## picture of your operator mid-emote. Tap one to play it, tap the centre or outside to close.
+## Use anywhere:  EmoteWheel.open(parent_control, operator_index, func(i): ...)
+class_name EmoteWheel
+extends Control
+
+var op := 0
+var on_pick: Callable
+var t := 0.0
+const R := 190.0
+
+static func open(parent: Node, op_index: int, picked: Callable) -> EmoteWheel:
+	var w := EmoteWheel.new()
+	w.op = op_index
+	w.on_pick = picked
+	parent.add_child(w)
+	return w
+
+func _ready() -> void:
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	size = get_viewport_rect().size
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	var dim := ColorRect.new()
+	dim.color = Color(0.008, 0.01, 0.016, 0.72)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	dim.gui_input.connect(func(e):
+		if (e is InputEventMouseButton and e.pressed) or (e is InputEventScreenTouch and e.pressed):
+			_close())
+	add_child(dim)
+	var c := size / 2
+	# the ring
+	var ring := Control.new()
+	ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ring.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ring.draw.connect(func():
+		ring.draw_arc(c, R, 0, TAU, 96, Color(1, 0.82, 0.4, 0.25), 70.0, true)
+		ring.draw_arc(c, R + 36, 0, TAU, 96, Color(1, 0.82, 0.4, 0.5), 2.0, true)
+		ring.draw_arc(c, R - 36, 0, TAU, 96, Color(1, 0.82, 0.4, 0.3), 2.0, true))
+	add_child(ring)
+	for i in 6:
+		var a := -PI / 2 + i * TAU / 6
+		var p := c + Vector2(cos(a), sin(a)) * R
+		var b := Button.new()
+		b.focus_mode = Control.FOCUS_NONE
+		b.size = Vector2(124, 124)
+		b.position = p - b.size / 2
+		var on := i == Game.emote
+		var sb := UI.box(Color(0.05, 0.055, 0.08, 0.96), UI.GOLD if on else Color(1, 1, 1, 0.18), 62, 0)
+		sb.set_border_width_all(3 if on else 2)
+		var sp := UI.box(Color(1, 0.82, 0.4, 0.35), UI.GOLD, 62, 0)
+		sp.set_border_width_all(3)
+		for k in ["normal", "hover", "focus"]:
+			b.add_theme_stylebox_override(k, sb)
+		b.add_theme_stylebox_override("pressed", sp)
+		b.clip_contents = true
+		var pic := TextureRect.new()
+		pic.texture = load("res://assets/emotes/%d_%d.png" % [op % 6, i])
+		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		pic.position = Vector2(14, 4)
+		pic.size = Vector2(96, 96)
+		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(pic)
+		var l := UI.label(Look.EMOTES[i][1].to_upper(), 11, UI.GOLD if on else UI.FG, UI.display)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.position = Vector2(0, 96)
+		l.size = Vector2(124, 18)
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(l)
+		var ii := i
+		b.pressed.connect(func():
+			if Settings.haptics: Input.vibrate_handheld(14)
+			_close()
+			on_pick.call(ii))
+		UI.pressable(b)
+		add_child(b)
+		# pop in one after another
+		b.pivot_offset = b.size / 2
+		b.scale = Vector2(0.4, 0.4)
+		b.modulate.a = 0
+		var tw := create_tween().set_parallel()
+		tw.tween_property(b, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT).set_delay(i * 0.025)
+		tw.tween_property(b, "modulate:a", 1.0, 0.15).set_delay(i * 0.025)
+	# centre: close
+	var x := Button.new()
+	x.focus_mode = Control.FOCUS_NONE
+	x.size = Vector2(96, 96)
+	x.position = c - x.size / 2
+	var xs := UI.box(Color(0.05, 0.055, 0.08, 0.96), Color(1, 1, 1, 0.2), 48, 0)
+	xs.set_border_width_all(2)
+	for k in ["normal", "hover", "focus", "pressed"]:
+		x.add_theme_stylebox_override(k, xs)
+	var xv := VBoxContainer.new()
+	xv.set_anchors_preset(Control.PRESET_FULL_RECT)
+	xv.alignment = BoxContainer.ALIGNMENT_CENTER
+	xv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	x.add_child(xv)
+	var xi := UI.icon("emote", 30, UI.GOLD)
+	xi.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	xv.add_child(xi)
+	var xl := UI.label("CLOSE", 10, UI.DIM, UI.mono)
+	xl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	xv.add_child(xl)
+	x.pressed.connect(_close)
+	add_child(x)
+
+func _close() -> void:
+	if is_queued_for_deletion():
+		return
+	var tw := create_tween()
+	tw.tween_property(self, "modulate:a", 0.0, 0.12)
+	tw.tween_callback(queue_free)
