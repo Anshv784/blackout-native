@@ -37,6 +37,15 @@ func _ready() -> void:
 		await get_tree().create_timer(2.0).timeout
 		_play_now()
 		return
+	if "--code-shot" in OS.get_cmdline_user_args():
+		await get_tree().create_timer(2.0).timeout
+		_code_sheet()
+		code_edit.text = "482"
+		code_edit.text_changed.emit("482")
+		await get_tree().create_timer(0.6).timeout
+		get_viewport().get_texture().get_image().save_png("user://code.png")
+		get_tree().quit()
+		return
 	if "--shot" in OS.get_cmdline_user_args():
 		await get_tree().create_timer(3.5).timeout
 		get_viewport().get_texture().get_image().save_png("user://home.png")
@@ -753,46 +762,130 @@ func _mode_sheet() -> void:
 		v.add_child(b)
 
 ## join with a code: a big number field and JOIN
+## join a friend's room: six digit boxes (like a one-time code), paste, joins when all six are in
 func _code_sheet() -> void:
 	var dim := ColorRect.new()
-	dim.color = Color(0.01, 0.012, 0.02, 0.8)
+	dim.color = Color(0.01, 0.012, 0.02, 0.82)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	ui.add_child(dim)
+	var cc := CenterContainer.new()
+	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cc.offset_bottom = -180 # sit above the phone keyboard
+	dim.add_child(cc)
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", UI.glass(20, 22, Color(UI.GOLD, 0.35), Color(0.035, 0.04, 0.065, 0.98)))
-	p.set_anchors_preset(Control.PRESET_CENTER)
-	p.offset_left = -260
-	p.offset_right = 260
-	p.offset_top = -120
-	p.offset_bottom = 80
-	ui.add_child(p)
+	p.custom_minimum_size = Vector2(560, 0)
+	var sb := UI.glass(20, 26, Color(UI.GOLD, 0.4), Color(0.035, 0.04, 0.065, 0.98))
+	sb.border_width_top = 3
+	p.add_theme_stylebox_override("panel", sb)
+	cc.add_child(p)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 12)
+	v.add_theme_constant_override("separation", 14)
 	p.add_child(v)
-	v.add_child(UI.label("JOIN WITH CODE", 13, UI.GOLD, UI.mono))
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 14)
+	v.add_child(top)
+	var badge := PanelContainer.new()
+	badge.add_theme_stylebox_override("panel", UI.box(Color(1, 0.82, 0.4, 0.14), Color(1, 0.82, 0.4, 0.5), 26, 12))
+	badge.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	badge.add_child(UI.icon("friends", 26, UI.GOLD))
+	top.add_child(badge)
+	var tv := VBoxContainer.new()
+	tv.add_theme_constant_override("separation", 2)
+	tv.add_child(UI.label("JOIN A FRIEND", 11, UI.GOLD, UI.mono))
+	tv.add_child(UI.label("Enter the room code", 24, UI.FG, UI.display))
+	tv.add_child(UI.label("Your friend sees it at the top of their room.", 13, UI.DIM, UI.body))
+	top.add_child(tv)
+	# the six boxes, with an invisible input on top that takes the typing
+	var holder := Control.new()
+	holder.custom_minimum_size = Vector2(0, 74)
+	v.add_child(holder)
+	var boxes := HBoxContainer.new()
+	boxes.set_anchors_preset(Control.PRESET_FULL_RECT)
+	boxes.alignment = BoxContainer.ALIGNMENT_CENTER
+	boxes.add_theme_constant_override("separation", 8)
+	boxes.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holder.add_child(boxes)
+	var cells := []
+	for i in 6:
+		if i == 3:
+			var dash := UI.label("–", 26, UI.DIM, UI.display)
+			dash.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			boxes.add_child(dash)
+		var l := Label.new()
+		l.custom_minimum_size = Vector2(62, 74)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		l.add_theme_font_override("font", UI.display)
+		l.add_theme_font_size_override("font_size", 36)
+		l.add_theme_color_override("font_color", UI.FG)
+		boxes.add_child(l)
+		cells.append(l)
 	code_edit = LineEdit.new()
-	code_edit.placeholder_text = "123456"
-	code_edit.max_length = 7
-	code_edit.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	code_edit.max_length = 6
 	code_edit.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER
-	code_edit.custom_minimum_size = Vector2(0, 64)
-	code_edit.add_theme_font_override("font", UI.display)
-	code_edit.add_theme_font_size_override("font_size", 34)
-	v.add_child(code_edit)
-	code_edit.grab_focus()
+	code_edit.set_anchors_preset(Control.PRESET_FULL_RECT)
+	code_edit.modulate.a = 0.0
+	code_edit.caret_blink = false
+	holder.add_child(code_edit)
+	var status := UI.label("", 12, UI.DIM, UI.mono)
+	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(status)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	v.add_child(row)
-	var cancel := UI.button("CANCEL", "ghost", 15, func(): dim.queue_free(); p.queue_free())
-	cancel.custom_minimum_size = Vector2(130, 56)
-	row.add_child(cancel)
-	var join := UI.play_button("JOIN", "", func():
+	var close := func():
 		dim.queue_free()
-		p.queue_free()
+	var cancel := UI.button("CANCEL", "ghost", 15, close)
+	cancel.custom_minimum_size = Vector2(140, 56)
+	row.add_child(cancel)
+	var paste := UI.button("PASTE", "gold", 15, func():
+		var t := DisplayServer.clipboard_get()
+		var d := ""
+		for ch in t:
+			if ch >= "0" and ch <= "9":
+				d += ch
+		code_edit.text = d.substr(0, 6)
+		code_edit.text_changed.emit(code_edit.text))
+	paste.custom_minimum_size = Vector2(130, 56)
+	row.add_child(paste)
+	var join := UI.button("JOIN ROOM", "primary", 16, func():
+		dim.queue_free()
 		_join_code())
 	join.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	join.custom_minimum_size = Vector2(0, 56)
 	row.add_child(join)
+	var paint := func(txt: String):
+		var digits := ""
+		for ch in txt:
+			if ch >= "0" and ch <= "9":
+				digits += ch
+		if digits != txt:
+			code_edit.text = digits
+			code_edit.caret_column = digits.length()
+		for i in 6:
+			var l: Label = cells[i]
+			var filled := i < digits.length()
+			var current := i == digits.length()
+			l.text = digits[i] if filled else ""
+			var st := UI.box(Color(1, 0.82, 0.4, 0.08) if filled else Color(1, 1, 1, 0.03), UI.GOLD if current else (Color(UI.GOLD, 0.5) if filled else Color(1, 1, 1, 0.14)), 12, 0)
+			st.set_border_width_all(2 if current else 1)
+			l.add_theme_stylebox_override("normal", st)
+		join.disabled = digits.length() != 6
+		status.text = "" if digits.length() < 6 else "JOINING…"
+		if digits.length() == 6:
+			# all six in: go
+			(func():
+				await get_tree().create_timer(0.25).timeout
+				if is_instance_valid(dim):
+					dim.queue_free()
+					_join_code()).call()
+	code_edit.text_changed.connect(paint)
+	paint.call("")
+	code_edit.grab_focus()
+	p.scale = Vector2(0.94, 0.94)
+	p.pivot_offset = Vector2(280, 120)
+	var tw := create_tween()
+	tw.tween_property(p, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 func _dust() -> void:
 	var p := GPUParticles3D.new()
