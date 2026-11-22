@@ -276,39 +276,7 @@ func _ui() -> void:
 	main_box.alignment = BoxContainer.ALIGNMENT_END
 	main_box.add_theme_constant_override("separation", 8)
 	ui.add_child(main_box)
-	# bottom-centre: emote
-	var em := Button.new()
-	em.focus_mode = Control.FOCUS_NONE
-	em.anchor_left = 1.0
-	em.anchor_right = 1.0
-	em.anchor_top = 1.0
-	em.anchor_bottom = 1.0
-	em.offset_left = -566
-	em.offset_right = -490
-	em.offset_top = -92
-	em.offset_bottom = -16
-	var es := UI.box(Color(0.03, 0.035, 0.055, 0.88), Color(UI.GOLD, 0.6), 40, 0)
-	es.set_border_width_all(2)
-	for k in ["normal", "hover", "focus"]:
-		em.add_theme_stylebox_override(k, es)
-	var ep := UI.box(Color(1, 0.82, 0.4, 0.3), UI.GOLD, 40, 0)
-	ep.set_border_width_all(2)
-	em.add_theme_stylebox_override("pressed", ep)
-	var ec := VBoxContainer.new()
-	ec.set_anchors_preset(Control.PRESET_FULL_RECT)
-	ec.alignment = BoxContainer.ALIGNMENT_CENTER
-	ec.add_theme_constant_override("separation", 0)
-	ec.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	em.add_child(ec)
-	var ei := UI.icon("emote", 28, UI.GOLD)
-	ei.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	ec.add_child(ei)
-	var el := UI.label("EMOTE", 10, UI.GOLD, UI.mono)
-	el.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	ec.add_child(el)
-	em.pressed.connect(_emote)
-	UI.pressable(em)
-	ui.add_child(em)
+
 
 # ------------------------------------------------------------------ room updates
 
@@ -849,12 +817,13 @@ func _emote() -> void:
 	var me := Rooms.my_seat(room) if not room.is_empty() else -1
 	if me < 0 or pads[me]["soldier"] == null:
 		return
+	var base: Vector3 = (pads[me]["root"] as Node3D).global_position
 	EmoteWheel.open(ui, Game.operator, func(i):
 		if pads[me]["soldier"]:
 			pads[me]["soldier"].emote(i)
 		# everyone sees this one (the look bytes carry it; your saved signature stays)
 		emote_seq = 128 if emote_seq >= 255 else emote_seq + 1
-		Net.fire([["set_look", Game.room_id, Game.look_bytes(i), emote_seq]]))
+		Net.fire([["set_look", Game.room_id, Game.look_bytes(i), emote_seq]]), cam.unproject_position(base + Vector3(0, 1.0, 0)))
 
 ## a tap (not a drag) on your own operator opens the wheel
 var press_at := Vector2.ZERO

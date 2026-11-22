@@ -7,12 +7,16 @@ extends Control
 var op := 0
 var on_pick: Callable
 var t := 0.0
-const R := 190.0
+var at := Vector2(-1, -1)
+const R := 92.0
+const B := 66.0
 
-static func open(parent: Node, op_index: int, picked: Callable) -> EmoteWheel:
+## `centre`: where to open it (on the character); default the middle of the screen
+static func open(parent: Node, op_index: int, picked: Callable, centre := Vector2(-1, -1)) -> EmoteWheel:
 	var w := EmoteWheel.new()
 	w.op = op_index
 	w.on_pick = picked
+	w.at = centre
 	parent.add_child(w)
 	return w
 
@@ -20,35 +24,35 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	size = get_viewport_rect().size
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	var dim := ColorRect.new()
-	dim.color = Color(0.008, 0.01, 0.016, 0.72)
+	# no dark overlay: an invisible catcher so a tap anywhere else closes it
+	var dim := Control.new()
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	dim.gui_input.connect(func(e):
 		if (e is InputEventMouseButton and e.pressed) or (e is InputEventScreenTouch and e.pressed):
 			_close())
 	add_child(dim)
-	var c := size / 2
+	var c := size / 2 if at.x < 0 else at
+	c.x = clampf(c.x, R + B, size.x - R - B)
+	c.y = clampf(c.y, R + B, size.y - R - B)
 	# the ring
 	var ring := Control.new()
 	ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ring.set_anchors_preset(Control.PRESET_FULL_RECT)
 	ring.draw.connect(func():
-		ring.draw_arc(c, R, 0, TAU, 96, Color(1, 0.82, 0.4, 0.25), 70.0, true)
-		ring.draw_arc(c, R + 36, 0, TAU, 96, Color(1, 0.82, 0.4, 0.5), 2.0, true)
-		ring.draw_arc(c, R - 36, 0, TAU, 96, Color(1, 0.82, 0.4, 0.3), 2.0, true))
+		ring.draw_arc(c, R, 0, TAU, 72, Color(1, 0.82, 0.4, 0.35), 2.0, true))
 	add_child(ring)
 	for i in 6:
 		var a := -PI / 2 + i * TAU / 6
 		var p := c + Vector2(cos(a), sin(a)) * R
 		var b := Button.new()
 		b.focus_mode = Control.FOCUS_NONE
-		b.size = Vector2(124, 124)
+		b.size = Vector2(B, B)
 		b.position = p - b.size / 2
 		var on := i == Game.emote
-		var sb := UI.box(Color(0.05, 0.055, 0.08, 0.96), UI.GOLD if on else Color(1, 1, 1, 0.18), 62, 0)
+		var sb := UI.box(Color(0.05, 0.055, 0.08, 0.88), UI.GOLD if on else Color(1, 1, 1, 0.22), B / 2, 0)
 		sb.set_border_width_all(3 if on else 2)
-		var sp := UI.box(Color(1, 0.82, 0.4, 0.35), UI.GOLD, 62, 0)
+		var sp := UI.box(Color(1, 0.82, 0.4, 0.35), UI.GOLD, B / 2, 0)
 		sp.set_border_width_all(3)
 		for k in ["normal", "hover", "focus"]:
 			b.add_theme_stylebox_override(k, sb)
@@ -58,14 +62,14 @@ func _ready() -> void:
 		pic.texture = load("res://assets/emotes/%d_%d.png" % [op % 6, i])
 		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		pic.position = Vector2(14, 4)
-		pic.size = Vector2(96, 96)
+		pic.position = Vector2(8, 2)
+		pic.size = Vector2(B - 16, B - 14)
 		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(pic)
-		var l := UI.label(Look.EMOTES[i][1].to_upper(), 11, UI.GOLD if on else UI.FG, UI.display)
+		var l := UI.label(Look.EMOTES[i][1].to_upper(), 8, UI.GOLD if on else UI.FG, UI.display)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		l.position = Vector2(0, 96)
-		l.size = Vector2(124, 18)
+		l.position = Vector2(0, B - 15)
+		l.size = Vector2(B, 12)
 		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(l)
 		var ii := i
@@ -85,9 +89,9 @@ func _ready() -> void:
 	# centre: close
 	var x := Button.new()
 	x.focus_mode = Control.FOCUS_NONE
-	x.size = Vector2(96, 96)
+	x.size = Vector2(40, 40)
 	x.position = c - x.size / 2
-	var xs := UI.box(Color(0.05, 0.055, 0.08, 0.96), Color(1, 1, 1, 0.2), 48, 0)
+	var xs := UI.box(Color(0.05, 0.055, 0.08, 0.88), Color(1, 1, 1, 0.2), 20, 0)
 	xs.set_border_width_all(2)
 	for k in ["normal", "hover", "focus", "pressed"]:
 		x.add_theme_stylebox_override(k, xs)
@@ -96,10 +100,7 @@ func _ready() -> void:
 	xv.alignment = BoxContainer.ALIGNMENT_CENTER
 	xv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	x.add_child(xv)
-	var xi := UI.icon("emote", 30, UI.GOLD)
-	xi.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	xv.add_child(xi)
-	var xl := UI.label("CLOSE", 10, UI.DIM, UI.mono)
+	var xl := UI.label("✕", 16, UI.DIM, UI.display)
 	xl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	xv.add_child(xl)
 	x.pressed.connect(_close)

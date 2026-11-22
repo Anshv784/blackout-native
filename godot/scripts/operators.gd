@@ -870,7 +870,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		var head := cam.unproject_position(op.global_position + Vector3(0, 1.9, 0))
 		var w := absf(feet.y - head.y) * 0.35
 		if Rect2(head.x - w, head.y, w * 2, feet.y - head.y).has_point(e.position):
-			EmoteWheel.open(ui, Game.operator, func(i): op.emote(i))
+			EmoteWheel.open(ui, Game.operator, func(i): op.emote(i), (feet + head) / 2)
 
 func _process(dt: float) -> void:
 	t += dt
